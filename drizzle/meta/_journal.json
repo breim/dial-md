@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1783617670093,
+      "tag": "0000_colossal_lyja",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1783618468265,
+      "tag": "0001_green_phalanx",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1783637306307,
+      "tag": "0002_lovely_the_phantom",
+      "breakpoints": true
+    }
+  ]
+}
