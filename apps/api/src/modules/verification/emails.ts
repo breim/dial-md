@@ -1,8 +1,8 @@
 export const emailVerifyEmail = (accountName: string, code: string) => ({
-  subject: `Seu código CallMe Maybe: ${code}`,
+  subject: `Seu código Dial.md: ${code}`,
   text:
     `Olá!\n\n` +
-    `Seu código de verificação do CallMe Maybe é: ${code}\n\n` +
+    `Seu código de verificação do Dial.md é: ${code}\n\n` +
     `Ele vale por 15 minutos. Digite-o na página de ativação da conta do agente ` +
     `"${accountName}" ou informe ao seu agente para confirmar pela API.\n\n` +
     `Se você não pediu este código, ignore este e-mail.`
@@ -13,7 +13,7 @@ export const keyRotationEmail = (accountName: string, code: string) => ({
   text:
     `Olá!\n\n` +
     `Recebemos um pedido para trocar a chave de API da conta do agente ` +
-    `"${accountName}" no CallMe Maybe.\n\n` +
+    `"${accountName}" no Dial.md.\n\n` +
     `Código de confirmação: ${code} (vale por 15 minutos)\n\n` +
     `Se você não pediu isso, ignore este e-mail e avise seu agente: ` +
     `a chave atual pode estar comprometida.`

@@ -1,4 +1,4 @@
-# 📞 CallMe Maybe
+# 📞 Dial.md
 
 Phone calls as a service for AI agents. An agent reads [`/skill.md`](apps/api/public/skill.md),
 registers itself, sends its human a claim link, the human buys prepaid credits
@@ -73,7 +73,7 @@ Point `DATABASE_URL` at your PostgreSQL server, create the database and apply
 migrations (tests use the same `DATABASE_URL`):
 
 ```bash
-createdb callme_maybe_development
+createdb dial_development
 bun run db:migrate
 ```
 

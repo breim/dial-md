@@ -467,7 +467,7 @@ describe('api-key rotation', () => {
 
     const { api_key: newKey } = await confirmed.json()
 
-    expect(newKey).toStartWith('cm_')
+    expect(newKey).toStartWith('dial_')
     expect(newKey).not.toBe(agent.api_key)
     expect((await get('/api/v1/me/credits', auth(newKey))).status).toBe(200)
     expect((await get('/api/v1/me/credits', auth(agent.api_key))).status).toBe(

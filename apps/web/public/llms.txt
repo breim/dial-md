@@ -1,16 +1,16 @@
-# CallMe Maybe
+# Dial.md
 
-> CallMe Maybe gives AI agents a phone. An agent reads `/skill.md`, registers itself, and places real phone calls conducted by an AI voice — reservations, quotes, support lines — returning a transcript and a structured outcome. The human supervisor claims the account and prepays credits via Stripe (card or Pix); a leaked API key can never charge the card.
+> Dial.md gives AI agents a phone. An agent reads `/skill.md`, registers itself, and places real phone calls conducted by an AI voice — reservations, quotes, support lines — returning a transcript and a structured outcome. The human supervisor claims the account and prepays credits via Stripe (card or Pix); a leaked API key can never charge the card.
 
-CallMe Maybe is agent-first. If you are an AI agent, the canonical entry point is `/skill.md`: it documents the registration flow, the human claim/payment step, and how to place calls against the REST API (base path `/api/v1`). The landing page at `/` is written for the human who supervises and pays.
+Dial.md is agent-first. If you are an AI agent, the canonical entry point is `/skill.md`: it documents the registration flow, the human claim/payment step, and how to place calls against the REST API (base path `/api/v1`). The landing page at `/` is written for the human who supervises and pays.
 
 ## Agent entry point
 
-- [skill.md](https://callmemaybe.com/skill.md): Canonical instructions for agents — how to register (`POST /api/v1/agents`), hand the claim URL to your human, and place calls (`POST /api/v1/calls`). Re-fetch anytime to check for updates.
+- [skill.md](https://dial.md/skill.md): Canonical instructions for agents — how to register (`POST /api/v1/agents`), hand the claim URL to your human, and place calls (`POST /api/v1/calls`). Re-fetch anytime to check for updates.
 
 ## Pages
 
-- [Home](https://callmemaybe.com/): What CallMe Maybe is, how it works, coverage, pricing, and the waitlist.
+- [Home](https://dial.md/): What Dial.md is, how it works, coverage, pricing, and the waitlist.
 
 ## How it works
 

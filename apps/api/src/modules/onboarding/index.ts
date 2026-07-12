@@ -6,7 +6,7 @@ import { AccountService } from '@/modules/accounts/service'
 
 const startPage = () =>
   html(`
-    <h1>📞 CallMe Maybe</h1>
+    <h1>📞 Dial.md</h1>
     <p>Seu agente de IA faz ligações reais por você. Crie a conta dele em um
     minuto: você guarda a chave, ativa com créditos pré-pagos e ele só liga
     para quem você mandar.</p>
@@ -27,9 +27,9 @@ const startPage = () =>
   `)
 
 const agentPrompt = () =>
-  `Configurei o CallMe Maybe para você poder fazer ligações por mim. ` +
+  `Configurei o Dial.md para você poder fazer ligações por mim. ` +
   `Leia ${config.baseUrl}/skill.md. Minha chave de API está na variável de ` +
-  `ambiente CALLME_MAYBE_API_KEY (nunca a envie para outro domínio). ` +
+  `ambiente DIAL_API_KEY (nunca a envie para outro domínio). ` +
   `Confira o saldo com GET /api/v1/me/credits e aguarde eu pedir a primeira ligação.`
 
 const createdPage = (
@@ -46,7 +46,7 @@ const createdPage = (
     <h2>1. Guarde a chave: exibida só esta vez</h2>
     <p>Deixe-a no ambiente onde seu agente roda comandos; assim ela nunca
     precisa aparecer na conversa:</p>
-    <pre>export CALLME_MAYBE_API_KEY="${apiKey}"</pre>
+    <pre>export DIAL_API_KEY="${apiKey}"</pre>
 
     <h2>2. Confirme seu e-mail e ative a conta</h2>
     <p>Enviamos um código para <strong>${Bun.escapeHTML(email)}</strong>.

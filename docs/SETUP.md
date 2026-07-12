@@ -1,9 +1,9 @@
-# CallMe Maybe — Setup Guide
+# Dial.md — Setup Guide
 
-End-to-end setup for running CallMe Maybe locally and wiring the real
+End-to-end setup for running Dial.md locally and wiring the real
 integrations (PostgreSQL, Stripe, Twilio, ElevenLabs).
 
-CallMe Maybe is an agent-first API: an AI agent reads `/skill.md`, registers
+Dial.md is an agent-first API: an AI agent reads `/skill.md`, registers
 itself, sends its human a claim link to buy prepaid credits (Stripe), and then
 spends those credits placing real phone calls conducted by a voice agent
 (ElevenLabs over Twilio). This guide takes you from an empty checkout to a live
@@ -79,7 +79,7 @@ cp .env.example .env
 Create the database and apply migrations (tests use the same `DATABASE_URL`):
 
 ```bash
-createdb callme_maybe_development
+createdb dial_development
 bun run db:migrate
 ```
 
@@ -97,13 +97,13 @@ All configuration lives in `.env` (see `.env.example` for the template).
 | ------------------------------------------- | ---------------- | ------------------------------------------------------------------ |
 | `PORT`                                      | server           | Default `3000`.                                                    |
 | `BASE_URL`                                  | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.    |
-| `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/callme_maybe_development`.       |
+| `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/dial_development`.               |
 | `DATABASE_HOST`                             | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket. |
 | `STRIPE_SECRET_KEY`                         | payments         | Use a restricted key (`rk_…`) in production.                       |
 | `STRIPE_WEBHOOK_SECRET`                     | payments         | `whsec_…` from the CLI or dashboard webhook config.                |
 | `STRIPE_PRICE_STARTER/…`                    | optional         | Dashboard Price IDs; falls back to inline `price_data`.            |
 | `RESEND_API_KEY`                            | emails           | Resend API key; unset = codes are logged to the console (dev).     |
-| `EMAIL_FROM`                                | emails           | Verified sender, e.g. `CallMe Maybe <no-reply@dial.md>`.           |
+| `EMAIL_FROM`                                | emails           | Verified sender, e.g. `Dial.md <no-reply@dial.md>`.                |
 | `ELEVENLABS_API_KEY`                        | calls            | Agents-scoped API key.                                             |
 | `ELEVENLABS_AGENT_ID`                       | calls            | `agent_…` of the agent you created.                                |
 | `ELEVENLABS_PHONE_NUMBER_ID`                | calls            | Fallback `phnum_…` (internal ID, **not** the `+1…` number).        |
@@ -420,7 +420,7 @@ recovery also confirm via emailed codes.
    `RESEND_API_KEY`. Verify your sending domain (Resend dashboard →
    Domains → Add domain → add the DKIM/SPF DNS records it shows). Set
    `EMAIL_FROM` to a sender on that domain, e.g.
-   `CallMe Maybe <no-reply@dial.md>`.
+   `Dial.md <no-reply@dial.md>`.
 
 3. **Flow check** (also works in dev mode):
 

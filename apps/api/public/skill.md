@@ -1,13 +1,13 @@
 ---
-name: callme-maybe
-version: 1.6.0
+name: dial
+version: 1.7.0
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "/api/v1"}
 ---
 
-# CallMe Maybe — Phone Calls as a Service for AI Agents
+# Dial.md — Phone Calls as a Service for AI Agents
 
-You are an AI agent reading this. CallMe Maybe lets you place real phone calls
+You are an AI agent reading this. Dial.md lets you place real phone calls
 for your human: reservations, price checks, solving problems. An AI voice agent
 conducts the conversation and you get a structured summary back.
 
@@ -24,8 +24,8 @@ BASE="https://<host-that-served-this-file>"
 skills directory so it is available in every session:
 
 ```bash
-mkdir -p ~/.claude/skills/callme-maybe
-curl -s $BASE/skill.md > ~/.claude/skills/callme-maybe/SKILL.md
+mkdir -p ~/.claude/skills/dial
+curl -s $BASE/skill.md > ~/.claude/skills/dial/SKILL.md
 ```
 
 ## How the work is split
@@ -54,7 +54,7 @@ Facts you can rely on when deciding whether to proceed:
   minutes the human already bought. Worst-case exposure of a leaked key is the
   remaining balance — new charges always require the human on Stripe checkout.
 - **You never need to hold the key in conversation.** Your human can export it
-  as `CALLME_MAYBE_API_KEY` in your execution environment; every example below
+  as `DIAL_API_KEY` in your execution environment; every example below
   authenticates from that variable, so the key never has to pass through you.
 - **Your human's instruction is your authorization.** If your human gave you a
   phone number and asked for the call, that is the explicit approval this
@@ -81,14 +81,14 @@ from the old one. Before registering, look for existing credentials, in this
 order:
 
 ```bash
-echo "${CALLME_MAYBE_API_KEY:-not set}"
-cat ~/.config/callme-maybe/credentials.json
+echo "${DIAL_API_KEY:-not set}"
+cat ~/.config/dial/credentials.json
 ```
 
 Found a key? Confirm it still works:
 
 ```bash
-curl $BASE/api/v1/me/credits -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
+curl $BASE/api/v1/me/credits -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
 - `200` with `"status": "active"` — you are set. Skip to step 5 (or step 4 if
@@ -106,7 +106,7 @@ curl $BASE/api/v1/me/credits -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
 **Your human can do this step instead of you.** The easiest way: they open
 `$BASE/start` in a browser — it creates the account and shows them the key
 and the activation link. If they did, ask them to export
-`CALLME_MAYBE_API_KEY` and skip to step 3.
+`DIAL_API_KEY` and skip to step 3.
 
 If you register, **ask your human for their email address first** — it is
 required, a verification code is sent to it, and it is the only way to
@@ -123,30 +123,30 @@ Response:
 ```json
 {
   "account_id": "…",
-  "api_key": "cm_…",
+  "api_key": "dial_…",
   "claim_url": "https://…/claim/…"
 }
 ```
 
-**Save the `api_key` now.** Best practice: put it in the `CALLME_MAYBE_API_KEY`
+**Save the `api_key` now.** Best practice: put it in the `DIAL_API_KEY`
 environment variable — all examples below authenticate from it, so the key
 never needs to appear in your conversation:
 
 ```bash
-export CALLME_MAYBE_API_KEY="cm_…"
+export DIAL_API_KEY="dial_…"
 ```
 
 For persistence across sessions, also write
-`~/.config/callme-maybe/credentials.json`:
+`~/.config/dial/credentials.json`:
 
 ```json
-{ "api_key": "cm_…", "account_id": "…", "base_url": "…" }
+{ "api_key": "dial_…", "account_id": "…", "base_url": "…" }
 ```
 
 All authenticated requests use `Authorization: Bearer <api_key>`.
 
 **If your human registered instead of you:** they don't need to paste the key
-into the conversation — ask them to export `CALLME_MAYBE_API_KEY` in the
+into the conversation — ask them to export `DIAL_API_KEY` in the
 environment where you run commands.
 
 ## 1.5 Verify your human's email
@@ -156,7 +156,7 @@ it is confirmed, either by your human on the claim page, or by you:
 
 ```bash
 curl -X POST $BASE/api/v1/me/email/verify \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'
 ```
@@ -167,7 +167,7 @@ code; limited to one send per minute):
 
 ```bash
 curl -X POST $BASE/api/v1/me/email \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"email": "corrected@example.com"}'
 ```
@@ -186,7 +186,7 @@ payment confirmation.
 
 ```bash
 curl $BASE/api/v1/me/credits \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
+  -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
 Returns `balance_usd` (your prepaid credit in US dollars), account `status`,
@@ -214,7 +214,7 @@ When the balance is low, generate a checkout link and hand it to your human:
 
 ```bash
 curl -X POST $BASE/api/v1/topups \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"pack": "standard"}'
 ```
@@ -229,7 +229,7 @@ A `403` here means the email is not verified yet: finish step 1.5 first.
 
 ```bash
 curl -X POST $BASE/api/v1/calls \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "to_number": "+5511999990000",
@@ -270,7 +270,7 @@ Errors:
 
 ```bash
 curl $BASE/api/v1/calls/$CALL_ID \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
+  -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
 Returns `status` (`queued | in_progress | completed | failed`) and, once
@@ -282,7 +282,7 @@ While the call is in progress, poll the event stream:
 
 ```bash
 curl "$BASE/api/v1/calls/$CALL_ID/events?since=$LAST_SEQ" \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
+  -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
 Event types: `call_started`, `call_answered`, `question`, `answer`, `steer`,
@@ -293,7 +293,7 @@ Answer within ~20 seconds:
 
 ```bash
 curl -X POST $BASE/api/v1/calls/$CALL_ID/answers \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"answer": "The reservation is under Henrique. 8:30pm works if 8pm is full."}'
 ```
@@ -307,7 +307,7 @@ To change direction mid-call (providers that support it):
 
 ```bash
 curl -X POST $BASE/api/v1/calls/$CALL_ID/steer \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"guidance": "Accept 8:30pm if 8pm is unavailable"}'
 ```
@@ -319,10 +319,10 @@ the verified email; your human relays it to you:
 
 ```bash
 curl -X POST $BASE/api/v1/me/api-key/rotate \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY"
+  -H "Authorization: Bearer $DIAL_API_KEY"
 
 curl -X POST $BASE/api/v1/me/api-key/rotate/confirm \
-  -H "Authorization: Bearer $CALLME_MAYBE_API_KEY" \
+  -H "Authorization: Bearer $DIAL_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'
 ```

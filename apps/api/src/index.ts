@@ -12,7 +12,7 @@ const sweep = () =>
 void sweep()
 setInterval(sweep, 60_000)
 
-console.warn(`📞 CallMe Maybe running at ${config.baseUrl}`)
+console.warn(`📞 Dial.md running at ${config.baseUrl}`)
 console.warn(`   skill.md: ${config.baseUrl}/skill.md`)
 
 if (!config.stripe.secretKey) {

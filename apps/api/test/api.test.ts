@@ -42,7 +42,7 @@ describe('POST /api/v1/agents', () => {
 
     const data = await res.json()
 
-    expect(data.api_key).toStartWith('cm_')
+    expect(data.api_key).toStartWith('dial_')
     expect(data.claim_url).toContain('/claim/')
   })
 
@@ -86,7 +86,7 @@ describe('auth', () => {
 
   it('rejects an invalid api_key', async () => {
     const res = await get('/api/v1/me/credits', {
-      authorization: 'Bearer cm_wrong'
+      authorization: 'Bearer dial_wrong'
     })
 
     expect(res.status).toBe(401)

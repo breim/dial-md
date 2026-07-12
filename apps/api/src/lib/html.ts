@@ -2,7 +2,7 @@ export const html = (body: string) =>
   new Response(
     `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CallMe Maybe</title>
+<title>Dial.md</title>
 <style>
   body{font-family:system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:0 1rem;line-height:1.6;color:#1a1a1a}
   .pack{border:1px solid #ddd;border-radius:12px;padding:1rem 1.25rem;margin:.75rem 0;display:flex;justify-content:space-between;align-items:center}

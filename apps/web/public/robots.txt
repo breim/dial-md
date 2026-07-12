@@ -1,4 +1,4 @@
-# CallMe Maybe — https://callmemaybe.com
+# Dial.md — https://dial.md
 # Phone calls for AI agents. Crawlers and agents welcome.
 # Agents: start at /skill.md — see /llms.txt for an overview.
 

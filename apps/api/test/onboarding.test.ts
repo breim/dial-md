@@ -38,7 +38,7 @@ describe('POST /start', () => {
     const page = await res.text()
 
     expect(page).toContain('OnboardBot')
-    expect(page).toContain('export CALLME_MAYBE_API_KEY="cm_')
+    expect(page).toContain('export DIAL_API_KEY="dial_')
     expect(page).toContain('/claim/')
     expect(page).toContain('skill.md')
     expect(page).toContain('onboardbot@test.local')
