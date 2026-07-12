@@ -32,12 +32,17 @@ const accountColumns = {
 // Only the SHA-256 hash is stored: a database leak does not expose keys.
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
 
-const generateApiKey = () => `cm_${randomBytes(24).toString('base64url')}`
+const generateApiKey = () => `dial_${randomBytes(24).toString('base64url')}`
+
+const generateClaimToken = () => randomBytes(16).toString('base64url')
+
+const buildClaimUrl = (claimToken: string) =>
+  `${config.baseUrl}/claim/${claimToken}`
 
 export abstract class AccountService {
   static async register(name: string, email: string, description?: string) {
     const apiKey = generateApiKey()
-    const claimToken = randomBytes(16).toString('base64url')
+    const claimToken = generateClaimToken()
     const [account] = await db
       .insert(accounts)
       .values({
@@ -62,7 +67,7 @@ export abstract class AccountService {
     return {
       accountId: account.id,
       apiKey,
-      claimUrl: `${config.baseUrl}/claim/${claimToken}`
+      claimUrl: buildClaimUrl(claimToken)
     }
   }
 
@@ -133,6 +138,14 @@ export abstract class AccountService {
       .where(eq(accounts.id, id))
 
     return apiKey
+  }
+
+  static async rotateClaimToken(id: string): Promise<string> {
+    const claimToken = generateClaimToken()
+
+    await db.update(accounts).set({ claimToken }).where(eq(accounts.id, id))
+
+    return buildClaimUrl(claimToken)
   }
 
   static async activate(id: string) {

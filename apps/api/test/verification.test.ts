@@ -539,4 +539,30 @@ describe('recovery confirm', () => {
       200
     )
   })
+
+  it('rotates the claim link too, invalidating the old one', async () => {
+    const email = uniqueEmail('claimrecover')
+    const agent = await registerAgent('ClaimRecoverBot', email)
+
+    await AccountService.markEmailVerified(agent.account_id)
+
+    const oldToken = agent.claim_url.split('/claim/')[1]
+
+    await json('/api/v1/recovery', { email })
+    await plantCode({ email, purpose: 'recovery' }, '445566')
+
+    const confirmed = await json('/api/v1/recovery/confirm', {
+      email,
+      code: '445566',
+      account_id: agent.account_id
+    })
+
+    expect(confirmed.status).toBe(200)
+
+    const newToken = (await confirmed.json()).claim_url.split('/claim/')[1]
+
+    expect(newToken).not.toBe(oldToken)
+    expect((await get(`/claim/${oldToken}`)).status).toBe(404)
+    expect((await get(`/claim/${newToken}`)).status).toBe(200)
+  })
 })

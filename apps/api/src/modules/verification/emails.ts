@@ -28,16 +28,17 @@ export const recoveryEmail = (
     .join('\n')
 
   return {
-    subject: 'Recuperação de acesso ao CallMe Maybe',
+    subject: 'Recuperação de acesso ao Dial.md',
     text:
       `Olá!\n\n` +
-      `Recebemos um pedido de recuperação de chave de API para este e-mail no CallMe Maybe.\n\n` +
+      `Recebemos um pedido de recuperação de chave de API para este e-mail no Dial.md.\n\n` +
       `Contas associadas a este e-mail:\n${accountList}\n\n` +
       `Código de recuperação: ${code} (vale por 15 minutos, uso único: ` +
       `para recuperar mais de uma conta, peça um novo código depois)\n\n` +
       `Informe ao seu agente o código e o account_id da conta desejada. ` +
-      `Ele confirma com POST /api/v1/recovery/confirm e recebe uma nova chave; ` +
-      `a antiga deixa de funcionar.\n\n` +
+      `Ele confirma com POST /api/v1/recovery/confirm e recebe uma nova chave ` +
+      `de API e um novo link de compra; a chave e o link antigos deixam de ` +
+      `funcionar.\n\n` +
       `Se você não pediu isso, ignore este e-mail.`
   }
 }

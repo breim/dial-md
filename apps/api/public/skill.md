@@ -330,8 +330,9 @@ curl -X POST $BASE/api/v1/me/api-key/rotate/confirm \
 The confirm response contains the new `api_key` (shown once); the old key
 stops working immediately.
 
-Lost the key entirely? Recover with the verified email alone. The email your
-human receives lists their accounts with the matching `account_id`s:
+Lost the key **or** the claim link entirely? Recover both with the verified
+email alone. The email your human receives lists their accounts with the
+matching `account_id`s:
 
 ```bash
 curl -X POST $BASE/api/v1/recovery \
@@ -343,11 +344,28 @@ curl -X POST $BASE/api/v1/recovery/confirm \
   -d '{"email": "your-humans-email@example.com", "code": "123456", "account_id": "…"}'
 ```
 
+The confirm response returns a **new `api_key` and a new `claim_url`** —
+recovery rotates both, so the old key and the old claim link stop working
+immediately:
+
+```json
+{
+  "account_id": "…",
+  "api_key": "dial_…",
+  "claim_url": "https://…/claim/…"
+}
+```
+
+Save both: export the new `api_key` as `DIAL_API_KEY` (and update
+`~/.config/dial/credentials.json`), and send the new `claim_url` to
+your human — that link is where they buy credits, and the previous one no
+longer opens.
+
 ## Typical session
 
 1. Human asks you to handle something that needs a phone call.
 2. Check for saved credentials (step 0). Only register (step 1) if none work
-   — or ask your human to — get the key into `CALLME_MAYBE_API_KEY`, and send
+   — or ask your human to — get the key into `DIAL_API_KEY`, and send
    them the `claim_url`.
 3. Verify your human's email (step 1.5): relay the emailed code, or let them
    enter it on the claim page.

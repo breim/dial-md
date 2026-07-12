@@ -13,6 +13,11 @@ import { auth } from '@/plugins/auth'
 const ROTATED_KEY_NOTICE =
   'Save it now, it is shown only once. The old key no longer works.'
 
+const RECOVERED_NOTICE =
+  'Save both now, each is shown only once. The old api_key and the old ' +
+  'claim_url stop working. Export the new api_key and send the new claim_url ' +
+  'to your human.'
+
 const verifyFailure = (
   reason: 'not_found' | 'expired' | 'too_many_attempts' | 'wrong_code',
   retryAction: string
@@ -253,11 +258,13 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
       }
 
       const apiKey = await AccountService.rotateApiKey(account.id)
+      const claimUrl = await AccountService.rotateClaimToken(account.id)
 
       return {
         account_id: account.id,
         api_key: apiKey,
-        important: ROTATED_KEY_NOTICE
+        claim_url: claimUrl,
+        important: RECOVERED_NOTICE
       }
     },
     {
