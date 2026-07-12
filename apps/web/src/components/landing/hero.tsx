@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 
 import WaitlistForm from './waitlist-form'
@@ -7,6 +8,14 @@ function Nav() {
   return (
     <nav className="relative flex items-center justify-between pt-6">
       <Link href="#top" className="flex items-center gap-2 text-white">
+        <Image
+          src="/landing/logo.svg"
+          alt=""
+          width={28}
+          height={28}
+          priority
+          className="h-7 w-7"
+        />
         <span className="text-2xl font-extrabold tracking-tight" translate="no">
           Dial.md
         </span>
