@@ -6,7 +6,7 @@ import WorksWith from './works-with'
 
 function Nav() {
   return (
-    <nav className="relative flex items-center justify-between pt-6">
+    <nav className="relative mt-12 flex items-center justify-between">
       <Link href="#top" className="flex items-center gap-2 text-white">
         <Image
           src="/landing/logo.svg"
