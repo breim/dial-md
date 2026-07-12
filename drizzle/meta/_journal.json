@@ -22,6 +22,27 @@
       "when": 1783637306307,
       "tag": "0002_lovely_the_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1783731161473,
+      "tag": "0003_little_the_executioner",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1783734525000,
+      "tag": "0004_regional_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1783737259000,
+      "tag": "0005_email_verification",
+      "breakpoints": true
     }
   ]
 }

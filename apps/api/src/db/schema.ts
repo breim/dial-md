@@ -9,6 +9,9 @@ import {
   timestamp
 } from 'drizzle-orm/pg-core'
 
+import type { Region } from '@/modules/calls/regions'
+import type { VerificationPurpose } from '@/modules/verification/service'
+
 export const accountStatus = pgEnum('account_status', [
   'pending_claim',
   'active'
@@ -27,6 +30,11 @@ export const accounts = pgTable('account', {
     .$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull(),
   description: text('description'),
+  email: text('email'),
+  emailVerifiedAt: timestamp('email_verified_at', {
+    mode: 'date',
+    withTimezone: true
+  }),
   apiKeyHash: text('api_key_hash').notNull().unique(),
   claimToken: text('claim_token').notNull().unique(),
   status: accountStatus('status').notNull().default('pending_claim'),
@@ -54,7 +62,7 @@ export const calls = pgTable(
     provider: text('provider').notNull(),
     providerCallId: text('provider_call_id').unique(),
     toNumber: text('to_number').notNull(),
-    region: text('region').notNull(),
+    region: text('region').$type<Region>().notNull(),
     objective: text('objective').notNull(),
     context: text('context'),
     language: text('language').notNull(),
@@ -97,6 +105,35 @@ export const waitlistSignups = pgTable('waitlist_signup', {
     .notNull()
     .defaultNow()
 })
+
+export const verificationCodes = pgTable(
+  'verification_code',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    accountId: text('account_id').references(() => accounts.id),
+    email: text('email').notNull(),
+    purpose: text('purpose').$type<VerificationPurpose>().notNull(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: timestamp('expires_at', {
+      mode: 'date',
+      withTimezone: true
+    }).notNull(),
+    consumedAt: timestamp('consumed_at', { mode: 'date', withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  table => [
+    index('verification_code_email_purpose_idx').on(table.email, table.purpose),
+    index('verification_code_account_purpose_idx').on(
+      table.accountId,
+      table.purpose
+    )
+  ]
+)
 
 export const ledgerEntries = pgTable(
   'ledger_entry',
