@@ -21,7 +21,7 @@ export default function CopyButton({ text }: { text: string }) {
       onClick={copy}
       className="bg-ink shrink-0 rounded-full px-3 py-1.5 font-mono text-[11px] font-semibold text-white transition hover:bg-black active:scale-95"
     >
-      {copied ? 'Copied ✓' : 'Copy'}
+      {copied ? 'Done' : 'Copy'}
     </button>
   )
 }
