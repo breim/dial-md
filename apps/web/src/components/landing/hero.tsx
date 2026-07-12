@@ -87,7 +87,7 @@ export default function Hero() {
     >
       <div className="hero-sky-fade absolute inset-0 bg-gradient-to-b from-[#0C6FDB] via-[#1173D8] to-[#2A93EB]" />
       <div
-        className="cloud-band absolute inset-0 bg-cover bg-bottom"
+        className="cloud-band absolute -inset-x-[8%] inset-y-0 bg-cover bg-bottom"
         style={{ backgroundImage: "url('/landing/cloud.webp')" }}
       />
       <div className="hero-legibility absolute inset-0" />

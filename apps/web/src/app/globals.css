@@ -411,7 +411,18 @@
   background-size: 22px 22px;
 }
 
+@keyframes cloud-drift {
+  from {
+    transform: translate3d(-3%, 0, 0);
+  }
+  to {
+    transform: translate3d(3%, 0, 0);
+  }
+}
+
 .cloud-band {
+  animation: cloud-drift 40s ease-in-out infinite alternate;
+  will-change: transform;
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 30%,
@@ -430,6 +441,12 @@
     #000 80%,
     transparent 98%
   );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud-band {
+    animation: none;
+  }
 }
 
 .hero-sky-fade {
