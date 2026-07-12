@@ -143,6 +143,18 @@ describe('POST /api/v1/topups', () => {
   })
 })
 
+describe('GET /api/v1/me/invoices', () => {
+  it('returns an empty list before any purchase', async () => {
+    const agent = await registerAgent('InvoiceBot')
+    const res = await get('/api/v1/me/invoices', {
+      authorization: `Bearer ${agent.api_key}`
+    })
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).invoices).toEqual([])
+  })
+})
+
 describe('ledger', () => {
   const createAccount = async () =>
     (await AccountService.register('LedgerBot', 'ledgerbot@test.local'))
@@ -182,6 +194,23 @@ describe('claim page', () => {
     const res = await get('/claim/nope')
 
     expect(res.status).toBe(404)
+  })
+
+  it('shows the invoices button', async () => {
+    const agent = await registerAgent('InvoiceClaimBot')
+    const token = agent.claim_url.split('/claim/')[1]
+    const res = await get(`/claim/${token}`)
+
+    expect(await res.text()).toContain('Ver faturas')
+  })
+
+  it('shows an empty state on the billing portal before any purchase', async () => {
+    const agent = await registerAgent('PortalBot')
+    const token = agent.claim_url.split('/claim/')[1]
+    const res = await json(`/claim/${token}/billing-portal`, {})
+
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain('após a primeira compra')
   })
 })
 

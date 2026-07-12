@@ -14,6 +14,7 @@ export interface Account {
   name: string
   email: string | null
   emailVerifiedAt: Date | null
+  stripeCustomerId: string | null
   status: 'pending_claim' | 'active'
   createdAt: Date
 }
@@ -23,6 +24,7 @@ const accountColumns = {
   name: accounts.name,
   email: accounts.email,
   emailVerifiedAt: accounts.emailVerifiedAt,
+  stripeCustomerId: accounts.stripeCustomerId,
   status: accounts.status,
   createdAt: accounts.createdAt
 }
@@ -112,6 +114,13 @@ export abstract class AccountService {
     await db
       .update(accounts)
       .set({ emailVerifiedAt: new Date() })
+      .where(eq(accounts.id, id))
+  }
+
+  static async setStripeCustomerId(id: string, stripeCustomerId: string) {
+    await db
+      .update(accounts)
+      .set({ stripeCustomerId })
       .where(eq(accounts.id, id))
   }
 

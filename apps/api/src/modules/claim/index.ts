@@ -1,5 +1,6 @@
 import { Elysia, t } from 'elysia'
 
+import { config } from '@/config'
 import { html } from '@/lib/html'
 import type { Account } from '@/modules/accounts/service'
 import { AccountService } from '@/modules/accounts/service'
@@ -46,6 +47,11 @@ const noEmailSection = `
     cadastrar um com POST /api/v1/me/email; depois volte aqui para confirmar
     o código enviado.</p>`
 
+const invoicesSection = (token: string) => `
+    <form method="post" action="/claim/${token}/billing-portal">
+      <button type="submit">Ver faturas</button>
+    </form>`
+
 const claimPage = (account: Account, balance: number, token: string) => {
   const purchaseSection = account.emailVerifiedAt
     ? packsSection(token)
@@ -54,12 +60,13 @@ const claimPage = (account: Account, balance: number, token: string) => {
       : noEmailSection
 
   return html(`
-    <h1>📞 CallMe Maybe</h1>
+    <h1>📞 Dial.md</h1>
     <p>Conta do agente <strong>${Bun.escapeHTML(account.name)}</strong>
       <span class="badge ${account.status === 'active' ? 'active' : ''}">${
         account.status === 'active' ? 'ativa' : 'aguardando primeiro pagamento'
       }</span></p>
     <p>Saldo atual: <strong>$${(balance / 100).toFixed(2)}</strong></p>
+    ${invoicesSection(token)}
     ${purchaseSection}
   `)
 }
@@ -148,4 +155,33 @@ export const claimRoutes = new Elysia()
       return redirect(checkoutUrl, 303)
     },
     { body: t.Object({ pack: t.String() }) }
+  )
+  .post(
+    '/claim/:token/billing-portal',
+    async ({ params, status, redirect }) => {
+      const account = await AccountService.findByClaimToken(params.token)
+
+      if (!account) {
+        return status(404, 'Claim link not found')
+      }
+
+      if (!account.stripeCustomerId) {
+        return html(
+          `<h1>Nenhuma fatura ainda</h1>
+         <p>Suas faturas aparecem aqui após a primeira compra.</p>
+         <p><a class="button" href="/claim/${params.token}">Voltar</a></p>`
+        )
+      }
+
+      const portalUrl = await Billing.createBillingPortalSession(
+        account.stripeCustomerId,
+        `${config.baseUrl}/claim/${params.token}`
+      )
+
+      if (!portalUrl) {
+        return status(503, 'Billing not configured')
+      }
+
+      return redirect(portalUrl, 303)
+    }
   )

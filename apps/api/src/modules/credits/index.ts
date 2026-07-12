@@ -76,3 +76,22 @@ export const creditRoutes = new Elysia({ prefix: '/api/v1' })
     },
     { requireAgent: true, body: t.Object({ pack: t.String() }) }
   )
+  .get(
+    '/me/invoices',
+    async ({ account, status }) => {
+      if (!account.stripeCustomerId) {
+        return { invoices: [] }
+      }
+
+      const invoices = await Billing.listInvoices(account.stripeCustomerId)
+
+      if (invoices === null) {
+        return status(503, {
+          error: 'Billing not configured (missing STRIPE_SECRET_KEY)'
+        })
+      }
+
+      return { invoices }
+    },
+    { requireAgent: true }
+  )

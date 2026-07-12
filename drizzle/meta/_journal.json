@@ -43,6 +43,13 @@
       "when": 1783737259000,
       "tag": "0005_email_verification",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783824531675,
+      "tag": "0006_light_darwin",
+      "breakpoints": true
     }
   ]
 }

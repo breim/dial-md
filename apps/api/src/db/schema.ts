@@ -37,6 +37,7 @@ export const accounts = pgTable('account', {
   }),
   apiKeyHash: text('api_key_hash').notNull().unique(),
   claimToken: text('claim_token').notNull().unique(),
+  stripeCustomerId: text('stripe_customer_id').unique(),
   status: accountStatus('status').notNull().default('pending_claim'),
   createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
     .notNull()
