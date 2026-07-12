@@ -123,6 +123,10 @@ All written output — code, identifiers, comments, docs, commit messages, PR de
 
 Enforce these with whatever static-analysis, linting, and coverage tooling your stack provides; configure thresholds in the project's tooling rather than tracking them by hand. These complement, not replace, Sections 2–3 (Simplicity, Surgical Changes): prefer the change that keeps complexity and module size low without expanding scope.
 
+## 11. Don't Browser-Verify Frontend Changes
+
+Never launch headless browsers to screenshot or visually verify frontend/UI work. It is slow and the user reviews the running dev server directly. Ship the change and rely on static checks (typecheck, lint, build) plus the user's own visual confirmation. Drive a browser only when the user explicitly asks for it.
+
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
