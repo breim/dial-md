@@ -1,0 +1,6 @@
+# CallMe Maybe — https://callmemaybe.com
+# Phone calls for AI agents. Crawlers and agents welcome.
+# Agents: start at /skill.md — see /llms.txt for an overview.
+
+User-agent: *
+Allow: /
