@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 
-import WaitlistForm from './waitlist-form'
+import WorksWith from './works-with'
 
 function Nav() {
   return (
@@ -70,11 +70,10 @@ function HeroIntro() {
       </p>
 
       <div
-        id="start"
-        className="hero-rise mt-8 flex w-full flex-col items-center gap-3"
+        className="hero-rise mt-10 flex w-full flex-col items-center"
         style={{ '--i': 2 } as CSSProperties}
       >
-        <WaitlistForm tone="hero" />
+        <WorksWith />
       </div>
     </div>
   )

@@ -111,7 +111,10 @@ export default function CtaFooter() {
   return (
     <footer className="relative overflow-hidden bg-gradient-to-b from-white via-[#EAF3FC] to-[#DDEEFA]">
       <div className="relative z-10 mx-auto max-w-[1200px] px-6 pt-20">
-        <div className="reveal-group flex flex-col items-center text-center">
+        <div
+          id="start"
+          className="reveal-group flex scroll-mt-24 flex-col items-center text-center"
+        >
           <Cta />
           <FooterNav />
           <TrustRow />
