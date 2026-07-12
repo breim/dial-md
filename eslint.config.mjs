@@ -1,14 +1,21 @@
 import stylistic from '@stylistic/eslint-plugin'
 import { defineConfig, globalIgnores } from 'eslint/config'
+import nextVitals from 'eslint-config-next/core-web-vitals'
+import nextTs from 'eslint-config-next/typescript'
 import prettier from 'eslint-config-prettier'
-import tseslint from 'typescript-eslint'
 
 const eslintConfig = defineConfig([
-  ...tseslint.configs.recommended,
+  ...nextVitals,
+  ...nextTs,
   prettier,
   {
     plugins: {
       '@stylistic': stylistic
+    },
+    settings: {
+      next: {
+        rootDir: 'apps/web/'
+      }
     },
     rules: {
       '@stylistic/padding-line-between-statements': [
@@ -77,7 +84,13 @@ const eslintConfig = defineConfig([
       '@typescript-eslint/no-non-null-assertion': 'warn'
     }
   },
-  globalIgnores(['node_modules/**', 'drizzle/**', 'data/**'])
+  globalIgnores([
+    'node_modules/**',
+    'drizzle/**',
+    'data/**',
+    '**/.next/**',
+    '**/next-env.d.ts'
+  ])
 ])
 
 export default eslintConfig

@@ -1,3 +1,10 @@
 node_modules/
 .env
 data/
+.next/
+.turbo/
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+.agents/
+.impeccable/

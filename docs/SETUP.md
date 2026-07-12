@@ -21,6 +21,8 @@ outbound call.
 8. [Public tunnel for webhooks](#8-public-tunnel-for-webhooks)
 9. [Run & test the full flow](#9-run--test-the-full-flow)
 10. [Troubleshooting](#10-troubleshooting)
+11. [x.ai provider (Grok Voice over SIP)](#11-xai-provider-grok-voice-over-sip)
+12. [Resend (verification emails)](#12-resend-verification-emails)
 
 ---
 
@@ -39,13 +41,13 @@ Agent gives claim_url to the human
 Agent: POST /api/v1/calls { to_number, objective, language, max_duration_minutes }
    │
    ▼
-Backend: check credits → hold estimated minutes → start provider
+Backend: check credits → hold estimated cost (minutes x destination rate) → start provider
    │  ElevenLabs outbound-call (Twilio number) with server-built prompt
    ▼
 Voice agent calls, converses, resolves
    │  Post-call webhook → transcript + structured outcome
    ▼
-Backend releases hold, debits actual minutes, stores outcome
+Backend releases hold, debits actual cost, stores outcome
    │  GET /api/v1/calls/{id} → { status, outcome, transcript, minutes_charged }
    ▼
 Agent reports back to the human
@@ -91,24 +93,33 @@ bun run db:generate
 
 All configuration lives in `.env` (see `.env.example` for the template).
 
-| Variable                     | Required for     | Notes                                                              |
-| ---------------------------- | ---------------- | ------------------------------------------------------------------ |
-| `PORT`                       | server           | Default `3000`.                                                    |
-| `BASE_URL`                   | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.    |
-| `DATABASE_URL`               | always           | `postgresql://user@localhost:5432/callme_maybe_development`.       |
-| `DATABASE_HOST`              | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket. |
-| `STRIPE_SECRET_KEY`          | payments         | Use a restricted key (`rk_…`) in production.                       |
-| `STRIPE_WEBHOOK_SECRET`      | payments         | `whsec_…` from the CLI or dashboard webhook config.                |
-| `STRIPE_PRICE_STARTER/…`     | optional         | Dashboard Price IDs; falls back to inline `price_data`.            |
-| `ELEVENLABS_API_KEY`         | calls            | Agents-scoped API key.                                             |
-| `ELEVENLABS_AGENT_ID`        | calls            | `agent_…` of the agent you created.                                |
-| `ELEVENLABS_PHONE_NUMBER_ID` | calls            | `phnum_…` (internal ID, **not** the `+1…` number).                 |
-| `ELEVENLABS_WEBHOOK_SECRET`  | call settlement  | Signing secret of the post-call webhook.                           |
-| `XAI_API_KEY`                | optional         | Registers the x.ai provider (placeholder; no calls yet).           |
+| Variable                                    | Required for     | Notes                                                              |
+| ------------------------------------------- | ---------------- | ------------------------------------------------------------------ |
+| `PORT`                                      | server           | Default `3000`.                                                    |
+| `BASE_URL`                                  | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.    |
+| `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/callme_maybe_development`.       |
+| `DATABASE_HOST`                             | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket. |
+| `STRIPE_SECRET_KEY`                         | payments         | Use a restricted key (`rk_…`) in production.                       |
+| `STRIPE_WEBHOOK_SECRET`                     | payments         | `whsec_…` from the CLI or dashboard webhook config.                |
+| `STRIPE_PRICE_STARTER/…`                    | optional         | Dashboard Price IDs; falls back to inline `price_data`.            |
+| `RESEND_API_KEY`                            | emails           | Resend API key; unset = codes are logged to the console (dev).     |
+| `EMAIL_FROM`                                | emails           | Verified sender, e.g. `CallMe Maybe <no-reply@dial.md>`.           |
+| `ELEVENLABS_API_KEY`                        | calls            | Agents-scoped API key.                                             |
+| `ELEVENLABS_AGENT_ID`                       | calls            | `agent_…` of the agent you created.                                |
+| `ELEVENLABS_PHONE_NUMBER_ID`                | calls            | Fallback `phnum_…` (internal ID, **not** the `+1…` number).        |
+| `ELEVENLABS_PHONE_NUMBER_ID_US/_EU/_BR/_IN` | calls            | Per-region caller IDs (`phnum_…`); fall back to the one above.     |
+| `ELEVENLABS_WEBHOOK_SECRET`                 | call settlement  | Signing secret of the post-call webhook.                           |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`  | x.ai provider    | Twilio API credentials used to originate x.ai calls.               |
+| `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN`         | x.ai provider    | Per-region caller IDs (E.164) for Twilio-originated calls.         |
+| `XAI_API_KEY`                               | x.ai provider    | Grok Voice API key.                                                |
+| `XAI_SIP_NUMBER`                            | x.ai provider    | Number registered at xAI as `byo_trunk` (see section 11).          |
+| `XAI_WEBHOOK_SECRET`                        | x.ai provider    | `dispatch_signing_secret` from the xAI number registration.        |
+| `XAI_SIP_USERNAME/_PASSWORD`                | optional         | Only if xAI enforces the `sip_auth` returned at registration.      |
 
-Calls stay `503` until `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`, and
-`ELEVENLABS_PHONE_NUMBER_ID` are all set. Top-ups stay `503` until
-`STRIPE_SECRET_KEY` is set.
+Calls stay `503` until at least one provider is fully configured for the
+destination region (ElevenLabs: API key + agent + a phone-number ID; x.ai:
+API key + SIP number + Twilio credentials + a from-number). Top-ups stay
+`503` until `STRIPE_SECRET_KEY` is set.
 
 ## 5. Stripe (prepaid credits)
 
@@ -137,22 +148,22 @@ No account is needed to test — the CLI generates sandbox keys.
    ```bash
    # Register an agent, note its account_id and api_key
    curl -s localhost:3000/api/v1/agents \
-     -H 'content-type: application/json' -d '{"name":"test"}'
+     -H 'content-type: application/json' \
+     -d '{"name":"test","email":"you@example.com"}'
 
-   # Simulate a paid checkout for that account (60 minutes)
+   # Simulate a paid checkout for that account ($15 of credit)
    stripe trigger checkout.session.completed \
      --override "checkout_session:client_reference_id=<ACCOUNT_ID>" \
-     --override "checkout_session:metadata.minutes=60" \
+     --override "checkout_session:metadata.credit_usd_cents=1500" \
      --override "checkout_session:metadata.pack_id=standard"
 
-   # Balance should now read 60 and status "active"
+   # balance_usd should now read 15 and status "active"
    curl -s localhost:3000/api/v1/me/credits -H 'Authorization: Bearer <API_KEY>'
    ```
 
 Crediting is idempotent per Stripe session (`stripe_session_id` unique), so
-webhook retries never double-credit. Pix appears automatically at checkout for
-Brazilian buyers because `payment_method_types` is intentionally omitted
-(dynamic payment methods).
+webhook retries never double-credit. `payment_method_types` is intentionally
+omitted so Stripe's dynamic payment methods pick what to offer per buyer.
 
 ## 6. Twilio (phone number)
 
@@ -181,7 +192,21 @@ number and dial out internationally.
 
 5. **Get credentials.** From the Console home (**Account Info**), copy the
    **Account SID** (`AC…`, public) and **Auth Token** (click to reveal). Make
-   sure they belong to the same project that owns the number.
+   sure they belong to the same project that owns the number. The x.ai
+   provider also needs these directly: `TWILIO_ACCOUNT_SID` and
+   `TWILIO_AUTH_TOKEN` in `.env`.
+
+6. **One number per region (caller-ID routing).** Calls are rated and routed
+   by destination region (US & Canada, EEA, Brazil, India), and the backend
+   picks the caller ID per region. Buy one Voice-capable number per region you
+   serve and put them in `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN` (and, for
+   ElevenLabs, import each and set `ELEVENLABS_PHONE_NUMBER_ID_US/_EU/_BR/_IN`).
+   Margin warning: Twilio only applies its EEA discount when the caller ID is
+   an EEA number; dialing EEA mobiles from a US number costs ~$0.18/min,
+   a negative margin at the $0.25/min price. Notes per region: EEA numbers
+   need an address (and sometimes a regulatory bundle); `+55` numbers require
+   a CNPJ and an Anatel bundle; Indian numbers are heavily regulated and
+   KYC-gated, so start with the regions you can supply.
 
 Leave **Routing Region / Edge** at the default (`us1`). Changing it forces a
 region-specific API key and breaks the standard SID/Token you give ElevenLabs.
@@ -335,3 +360,85 @@ server can reach the ElevenLabs API.
 
 **`phone_number_id` confusion** — the ElevenLabs env value is the `phnum_…`
 internal ID, not the Twilio `+1…` number. List it via the API (step 7.4).
+
+## 11. x.ai provider (Grok Voice over SIP)
+
+xAI exposes no outbound-call API: its SIP support is inbound-only. The
+backend therefore uses Twilio to originate both legs: a PSTN call to the
+human, bridged via `<Dial><Sip>` into `sip.voice.x.ai`. When the bridge
+connects, xAI fires a `realtime.call.incoming` webhook and the backend
+attaches the realtime WebSocket with the per-call prompt.
+
+1. **Get API access.** Create an API key at console.x.ai → `XAI_API_KEY`.
+   Grok Voice is in beta (100 concurrent sessions per team, 120-minute
+   session cap); confirm your account has Voice Agent + phone-number access.
+
+2. **Register a number as a BYO trunk.** Pick one of your Twilio numbers
+   (any region) and register it at xAI:
+
+   ```bash
+   curl -s -X POST https://api.x.ai/v2/phone-numbers \
+     -H "Authorization: Bearer $XAI_API_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"phone_number": "+1…", "origin": "byo_trunk",
+          "webhook": {"url": "https://<BASE_URL>/webhooks/xai"}}'
+   ```
+
+   From the response, save the number into `XAI_SIP_NUMBER` and the
+   `dispatch_signing_secret` (shown once) into `XAI_WEBHOOK_SECRET`. If the
+   response includes enforced `sip_auth` credentials, set
+   `XAI_SIP_USERNAME`/`XAI_SIP_PASSWORD`.
+
+3. **Optional: Elastic SIP trunk.** For inbound support later, create a
+   Twilio Elastic SIP trunk with origination URI
+   `sip:<number>@sip.voice.x.ai;transport=tls`. Outbound calls do not need
+   it: the backend sends TwiML directly through the Programmable Voice API.
+
+4. **Set the Twilio vars.** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and
+   one `TWILIO_FROM_NUMBER_*` per region you serve (section 6.6).
+
+5. **Validate with one real call before relying on it.** Two behaviors are
+   not confirmable from public docs: whether xAI accepts INVITEs arriving
+   via Twilio's `<Dial><Sip>` for a `byo_trunk` number, and whether the
+   `x-dialmd-call-id` SIP header is echoed back in the webhook payload
+   (without it the backend falls back to matching the single pending call).
+   Place a 1-minute-capped call to your own phone and check: the webhook
+   fires (server logs), the agent speaks with the AI disclosure, the call
+   hangs up at the cap, and reconciliation settles it with `cost_usd` set.
+
+## 12. Resend (verification emails)
+
+Registration requires the human's email and sends a 6-digit verification
+code; payments stay blocked until it is confirmed. Key rotation and no-key
+recovery also confirm via emailed codes.
+
+1. **Dev mode needs nothing.** With `RESEND_API_KEY` unset, every email is
+   logged to the server console instead of sent; read the code from the
+   `email transport not configured` log line.
+
+2. **Real sends.** Create an API key at resend.com, put it in
+   `RESEND_API_KEY`. Verify your sending domain (Resend dashboard →
+   Domains → Add domain → add the DKIM/SPF DNS records it shows). Set
+   `EMAIL_FROM` to a sender on that domain, e.g.
+   `CallMe Maybe <no-reply@dial.md>`.
+
+3. **Flow check** (also works in dev mode):
+
+   ```bash
+   # Register with an email; the code is emailed (or logged)
+   curl -s localhost:3000/api/v1/agents -H 'content-type: application/json' \
+     -d '{"name":"probe","email":"you@example.com"}'
+
+   # Payments are blocked until verified
+   curl -s -X POST localhost:3000/api/v1/topups -H "Authorization: Bearer <API_KEY>" \
+     -H 'content-type: application/json' -d '{"pack":"starter"}'   # → 403
+
+   # Confirm the code (or enter it on the claim page)
+   curl -s -X POST localhost:3000/api/v1/me/email/verify \
+     -H "Authorization: Bearer <API_KEY>" \
+     -H 'content-type: application/json' -d '{"code":"123456"}'    # → { verified: true }
+   ```
+
+Rotation and recovery follow the same pattern: `POST /api/v1/me/api-key/rotate`
+then `/rotate/confirm` with the emailed code, and `POST /api/v1/recovery` +
+`/recovery/confirm` (email + code + account_id) when the key is lost.

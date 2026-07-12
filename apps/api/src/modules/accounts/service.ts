@@ -1,0 +1,135 @@
+import { createHash, randomBytes } from 'node:crypto'
+
+import { eq } from 'drizzle-orm'
+
+import { config } from '@/config'
+import { db } from '@/db/client'
+import { accounts } from '@/db/schema'
+import { sendEmail } from '@/lib/email'
+import { emailVerifyEmail } from '@/modules/verification/emails'
+import { VerificationService } from '@/modules/verification/service'
+
+export interface Account {
+  id: string
+  name: string
+  email: string | null
+  emailVerifiedAt: Date | null
+  status: 'pending_claim' | 'active'
+  createdAt: Date
+}
+
+const accountColumns = {
+  id: accounts.id,
+  name: accounts.name,
+  email: accounts.email,
+  emailVerifiedAt: accounts.emailVerifiedAt,
+  status: accounts.status,
+  createdAt: accounts.createdAt
+}
+
+// Only the SHA-256 hash is stored: a database leak does not expose keys.
+const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
+
+const generateApiKey = () => `cm_${randomBytes(24).toString('base64url')}`
+
+export abstract class AccountService {
+  static async register(name: string, email: string, description?: string) {
+    const apiKey = generateApiKey()
+    const claimToken = randomBytes(16).toString('base64url')
+    const [account] = await db
+      .insert(accounts)
+      .values({
+        name,
+        email,
+        description,
+        apiKeyHash: hashKey(apiKey),
+        claimToken
+      })
+      .returning({ id: accounts.id })
+
+    const issued = await VerificationService.issue({
+      accountId: account.id,
+      email,
+      purpose: 'email_verify'
+    })
+
+    if (issued.ok) {
+      await sendEmail({ to: email, ...emailVerifyEmail(name, issued.code) })
+    }
+
+    return {
+      accountId: account.id,
+      apiKey,
+      claimUrl: `${config.baseUrl}/claim/${claimToken}`
+    }
+  }
+
+  static async findByApiKey(key: string): Promise<Account | null> {
+    const [account] = await db
+      .select(accountColumns)
+      .from(accounts)
+      .where(eq(accounts.apiKeyHash, hashKey(key)))
+      .limit(1)
+
+    return account ?? null
+  }
+
+  static async findByClaimToken(token: string): Promise<Account | null> {
+    const [account] = await db
+      .select(accountColumns)
+      .from(accounts)
+      .where(eq(accounts.claimToken, token))
+      .limit(1)
+
+    return account ?? null
+  }
+
+  static async findById(id: string): Promise<Account | null> {
+    const [account] = await db
+      .select(accountColumns)
+      .from(accounts)
+      .where(eq(accounts.id, id))
+      .limit(1)
+
+    return account ?? null
+  }
+
+  static async findByEmail(email: string): Promise<Account[]> {
+    return db
+      .select(accountColumns)
+      .from(accounts)
+      .where(eq(accounts.email, email))
+  }
+
+  static async setEmail(id: string, email: string) {
+    await db
+      .update(accounts)
+      .set({ email, emailVerifiedAt: null })
+      .where(eq(accounts.id, id))
+  }
+
+  static async markEmailVerified(id: string) {
+    await db
+      .update(accounts)
+      .set({ emailVerifiedAt: new Date() })
+      .where(eq(accounts.id, id))
+  }
+
+  static async rotateApiKey(id: string): Promise<string> {
+    const apiKey = generateApiKey()
+
+    await db
+      .update(accounts)
+      .set({ apiKeyHash: hashKey(apiKey) })
+      .where(eq(accounts.id, id))
+
+    return apiKey
+  }
+
+  static async activate(id: string) {
+    await db
+      .update(accounts)
+      .set({ status: 'active' })
+      .where(eq(accounts.id, id))
+  }
+}
