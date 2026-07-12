@@ -11,10 +11,10 @@ function Nav() {
         <Image
           src="/landing/logo.svg"
           alt=""
-          width={52}
-          height={52}
+          width={48}
+          height={48}
           priority
-          className="h-[52px] w-[52px]"
+          className="h-12 w-12"
         />
         <span className="text-2xl font-extrabold tracking-tight" translate="no">
           Dial.md
