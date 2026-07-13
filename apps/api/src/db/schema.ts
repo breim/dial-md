@@ -79,7 +79,8 @@ export const calls = pgTable(
     createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
       .notNull()
       .defaultNow(),
-    endedAt: timestamp('ended_at', { mode: 'date', withTimezone: true })
+    endedAt: timestamp('ended_at', { mode: 'date', withTimezone: true }),
+    scrubbedAt: timestamp('scrubbed_at', { mode: 'date', withTimezone: true })
   },
   table => [index('call_account_idx').on(table.accountId)]
 )

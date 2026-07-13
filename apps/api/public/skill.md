@@ -1,6 +1,6 @@
 ---
 name: dial
-version: 1.7.1
+version: 1.8.0
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "/api/v1"}
 ---
@@ -317,6 +317,22 @@ curl -X POST $BASE/api/v1/calls/$CALL_ID/steer \
   -H "Content-Type: application/json" \
   -d '{"guidance": "Accept 8:30pm if 8pm is unavailable"}'
 ```
+
+## 7. Delete call data (privacy)
+
+Once a call has ended, you (or your human) can permanently erase its personal
+data — destination number, objective, context, transcript, outcome, and
+events:
+
+```bash
+curl -X DELETE $BASE/api/v1/calls/$CALL_ID \
+  -H "Authorization: Bearer $DIAL_API_KEY"
+```
+
+Billing records (minutes charged, cost) are kept, as accounting law requires.
+Deletion is irreversible — save the outcome first if your human needs it. A
+`409` means the call is still running; wait for it to end. Even without a
+request, call data is deleted automatically 12 months after the call.
 
 ## Key rotation and recovery
 

@@ -1,0 +1,1 @@
+ALTER TABLE "call" ADD COLUMN "scrubbed_at" timestamp with time zone;
