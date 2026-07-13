@@ -2,17 +2,21 @@
 
 The monorepo deploys as two CapRover apps, both built from the repo root:
 
-| App | Dockerfile            | captain-definition            | Container HTTP port |
-| --- | --------------------- | ----------------------------- | ------------------- |
-| api | `apps/api/Dockerfile` | `apps/api/captain-definition` | 3001                |
-| web | `apps/web/Dockerfile` | `apps/web/captain-definition` | 3000                |
+| App | Dockerfile            | captain-definition       | Container HTTP port |
+| --- | --------------------- | ------------------------ | ------------------- |
+| api | `apps/api/Dockerfile` | `captain-definition-api` | 3001                |
+| web | `apps/web/Dockerfile` | `captain-definition-web` | 3000                |
+
+The captain-definition files live at the repo root because CapRover uses the
+directory containing the file as the docker build context, and both images
+need the full monorepo (root lockfile, workspaces, `drizzle/`).
 
 ## One-time setup
 
 1. Deploy a PostgreSQL one-click app (or use an external instance).
 2. Create two apps (e.g. `dial-api` and `dial-web`) and enable HTTPS on both.
 3. In each app's **Deployment** tab, set _captain-definition Relative Path_ to
-   `./apps/api/captain-definition` / `./apps/web/captain-definition`.
+   `./captain-definition-api` / `./captain-definition-web`.
 4. In **HTTP Settings**, set _Container HTTP Port_ to 3001 (api) / 3000 (web).
 
 ## Environment variables
