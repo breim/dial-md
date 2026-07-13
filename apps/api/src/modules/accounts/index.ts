@@ -11,11 +11,13 @@ import { VerificationService } from '@/modules/verification/service'
 import { auth } from '@/plugins/auth'
 
 const ROTATED_KEY_NOTICE =
-  'Save it now, it is shown only once. The old key no longer works.'
+  'Save it now, it is shown only once: export it as DIAL_API_KEY and update ' +
+  '~/.config/dial/credentials.json. The old key no longer works.'
 
 const RECOVERED_NOTICE =
   'Save both now, each is shown only once. The old api_key and the old ' +
-  'claim_url stop working. Export the new api_key and send the new claim_url ' +
+  'claim_url stop working. Export the new api_key as DIAL_API_KEY (and ' +
+  'update ~/.config/dial/credentials.json), and send the new claim_url ' +
   'to your human.'
 
 const verifyFailure = (
@@ -67,6 +69,7 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
         claim_url: claimUrl,
         important:
           'Save your api_key now - it is shown only once and NEVER send it to any other domain. ' +
+          'Export it as DIAL_API_KEY and write it to ~/.config/dial/credentials.json (see skill.md step 1). ' +
           'A verification code was emailed to your human; payments stay blocked until it is ' +
           'confirmed (they enter it on the claim_url page, or you POST /api/v1/me/email/verify ' +
           'with it). Give the claim_url to your human: that is where they buy credits to ' +
