@@ -13,24 +13,24 @@ export const PACKS: Record<string, Pack> = {
     id: 'starter',
     name: 'Starter - $3.75 credit',
     creditUsdCents: 375,
-    amountCents: 2500,
-    currency: 'brl',
+    amountCents: 375,
+    currency: 'usd',
     stripePriceId: process.env.STRIPE_PRICE_STARTER
   },
   standard: {
     id: 'standard',
     name: 'Standard - $15 credit',
     creditUsdCents: 1500,
-    amountCents: 7900,
-    currency: 'brl',
+    amountCents: 1500,
+    currency: 'usd',
     stripePriceId: process.env.STRIPE_PRICE_STANDARD
   },
   pro: {
     id: 'pro',
     name: 'Pro - $75 credit',
     creditUsdCents: 7500,
-    amountCents: 29900,
-    currency: 'brl',
+    amountCents: 7500,
+    currency: 'usd',
     stripePriceId: process.env.STRIPE_PRICE_PRO
   }
 }
