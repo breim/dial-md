@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 
+import AgreementNotice from '@/components/account/agreement-notice'
 import CopyBlock from '@/components/account/copy-block'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -215,6 +216,7 @@ export default function StartForm() {
             <Button type="submit" disabled={pending}>
               {pending ? 'Creating…' : 'Create account'}
             </Button>
+            <AgreementNotice action="creating an account" />
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>

@@ -1,6 +1,6 @@
 ---
 name: dial
-version: 1.8.0
+version: 1.8.1
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "/api/v1"}
 ---
@@ -110,6 +110,11 @@ curl $BASE/api/v1/me/credits -H "Authorization: Bearer $DIAL_API_KEY"
 `$BASE/start` in a browser — it creates the account and shows them the key
 and the activation link. If they did, ask them to export
 `DIAL_API_KEY` and skip to step 3.
+
+Registering creates an account governed by the Terms of Service
+(https://dial.md/terms) and the Privacy Policy (https://dial.md/privacy).
+Your human accepts them by activating and using the account — pass the links
+along so they can read them.
 
 If you register, **ask your human for their email address first** — it is
 required, a verification code is sent to it, and it is the only way to
