@@ -169,6 +169,31 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
       body: t.Object({ guidance: t.String({ minLength: 1, maxLength: 500 }) })
     }
   )
+  .delete(
+    '/calls/:id',
+    async ({ account, params, status }) => {
+      const call = await CallService.findForAccount(params.id, account.id)
+
+      if (!call) {
+        return status(404, { error: 'Call not found' })
+      }
+
+      if (call.status === 'queued' || call.status === 'in_progress') {
+        return status(409, {
+          error: `Call is ${call.status} — data can only be deleted after the call ends`
+        })
+      }
+
+      await CallService.scrub(call.id)
+
+      return {
+        deleted: true,
+        retained:
+          'Billing records only (minutes_charged, cost_usd); the number, objective, context, transcript, outcome and events are gone'
+      }
+    },
+    { requireAgent: true }
+  )
   .post(
     '/calls/:id/answers',
     async ({ account, params, body, status }) => {

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 
 import { db } from '@/db/client'
 import { callEvents, calls } from '@/db/schema'
@@ -32,6 +32,8 @@ const ANSWER_POLL_INTERVAL_MS = 1_000
 const RECONCILE_THROTTLE_MS = 15_000
 const SWEEP_MIN_AGE_MS = 60_000
 const ZOMBIE_GRACE_MS = 10 * 60_000
+const CALL_DATA_RETENTION_MS = 365 * 24 * 60 * 60_000
+const SCRUB_PLACEHOLDER = '[deleted]'
 
 export const reconcileLastCheck = new Map<string, number>()
 
@@ -237,6 +239,38 @@ export abstract class CallService {
 
       return failed
     })
+  }
+
+  // GDPR erasure: removes the personal data of a call (number, objective,
+  // context, transcript, outcome, event payloads) while keeping the billing
+  // fields the ledger references.
+  static async scrub(callId: string) {
+    await db.transaction(async tx => {
+      await tx
+        .update(calls)
+        .set({
+          toNumber: SCRUB_PLACEHOLDER,
+          objective: SCRUB_PLACEHOLDER,
+          context: null,
+          transcript: null,
+          outcome: null,
+          scrubbedAt: new Date()
+        })
+        .where(eq(calls.id, callId))
+      await tx.delete(callEvents).where(eq(callEvents.callId, callId))
+    })
+  }
+
+  static async sweepExpiredCallData() {
+    const cutoff = new Date(Date.now() - CALL_DATA_RETENTION_MS)
+    const expired = await db
+      .select({ id: calls.id })
+      .from(calls)
+      .where(and(lt(calls.createdAt, cutoff), isNull(calls.scrubbedAt)))
+
+    for (const { id } of expired) {
+      await CallService.scrub(id)
+    }
   }
 
   static async reconcile(call: Call): Promise<Call> {

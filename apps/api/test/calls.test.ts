@@ -56,6 +56,11 @@ const json = (
 const get = (path: string, headers: Record<string, string> = {}) =>
   app.handle(new Request(`http://test.local${path}`, { headers }))
 
+const del = (path: string, headers: Record<string, string> = {}) =>
+  app.handle(
+    new Request(`http://test.local${path}`, { method: 'DELETE', headers })
+  )
+
 const setupAgent = async (name: string, amountUsdCents = 1500) => {
   const agent = await (
     await json('/api/v1/agents', {
@@ -424,5 +429,98 @@ describe('steering and supervisor questions', () => {
 
     expect(res.status).toBe(200)
     expect((await res.json()).answer).toContain('R$40')
+  })
+})
+
+describe('call data erasure', () => {
+  it('erases personal data on request but keeps billing records', async () => {
+    const agent = await setupAgent('EraseBot')
+    const call = await (await createCall(agent.api_key)).json()
+    const auth = { authorization: `Bearer ${agent.api_key}` }
+
+    await settleViaWebhook(`mock_${call.call_id}`, 150)
+
+    const res = await del(`/api/v1/calls/${call.call_id}`, auth)
+
+    expect(res.status).toBe(200)
+    expect((await res.json()).deleted).toBe(true)
+
+    const scrubbed = await (
+      await get(`/api/v1/calls/${call.call_id}`, auth)
+    ).json()
+
+    expect(scrubbed.to_number).toBe('[deleted]')
+    expect(scrubbed.objective).toBe('[deleted]')
+    expect(scrubbed.transcript).toBeNull()
+    expect(scrubbed.outcome).toBeNull()
+    expect(scrubbed.minutes_charged).toBe(3)
+    expect(scrubbed.cost_usd).toBe(0.84)
+
+    const { events } = await (
+      await get(`/api/v1/calls/${call.call_id}/events`, auth)
+    ).json()
+
+    expect(events).toEqual([])
+  })
+
+  it('does not let a late webhook resurrect erased data', async () => {
+    const agent = await setupAgent('ResurrectBot')
+    const call = await (await createCall(agent.api_key)).json()
+    const auth = { authorization: `Bearer ${agent.api_key}` }
+
+    await settleViaWebhook(`mock_${call.call_id}`, 60)
+    await del(`/api/v1/calls/${call.call_id}`, auth)
+    await settleViaWebhook(`mock_${call.call_id}`, 60)
+
+    const scrubbed = await (
+      await get(`/api/v1/calls/${call.call_id}`, auth)
+    ).json()
+
+    expect(scrubbed.transcript).toBeNull()
+    expect(scrubbed.to_number).toBe('[deleted]')
+  })
+
+  it('refuses erasure while the call is still running', async () => {
+    const agent = await setupAgent('EarlyEraseBot')
+    const call = await (await createCall(agent.api_key)).json()
+
+    const res = await del(`/api/v1/calls/${call.call_id}`, {
+      authorization: `Bearer ${agent.api_key}`
+    })
+
+    expect(res.status).toBe(409)
+  })
+
+  it('hides erasure of calls from other accounts', async () => {
+    const owner = await setupAgent('EraseOwnerBot')
+    const call = await (await createCall(owner.api_key)).json()
+    const intruder = await setupAgent('EraseIntruderBot', 0)
+
+    const res = await del(`/api/v1/calls/${call.call_id}`, {
+      authorization: `Bearer ${intruder.api_key}`
+    })
+
+    expect(res.status).toBe(404)
+  })
+
+  it('erases calls past the 12-month retention window automatically', async () => {
+    const agent = await setupAgent('RetentionBot')
+    const call = await (await createCall(agent.api_key)).json()
+    const auth = { authorization: `Bearer ${agent.api_key}` }
+
+    await settleViaWebhook(`mock_${call.call_id}`, 60)
+    await db
+      .update(calls)
+      .set({ createdAt: new Date(Date.now() - 366 * 24 * 60 * 60_000) })
+      .where(eq(calls.id, call.call_id))
+
+    await CallService.sweepExpiredCallData()
+
+    const scrubbed = await (
+      await get(`/api/v1/calls/${call.call_id}`, auth)
+    ).json()
+
+    expect(scrubbed.to_number).toBe('[deleted]')
+    expect(scrubbed.transcript).toBeNull()
   })
 })

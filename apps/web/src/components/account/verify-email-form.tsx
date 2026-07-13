@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 
+import AgreementNotice from '@/components/account/agreement-notice'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -99,6 +100,7 @@ export default function VerifyEmailForm({
           <Button type="submit" disabled={pending}>
             {pending ? 'Confirming…' : 'Confirm'}
           </Button>
+          <AgreementNotice action="confirming your email" />
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>

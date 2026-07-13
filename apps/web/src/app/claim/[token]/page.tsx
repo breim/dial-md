@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
 import AccountShell from '@/components/account/account-shell'
+import AgreementNotice from '@/components/account/agreement-notice'
 import BillingPortalButton from '@/components/account/billing-portal-button'
 import PackList from '@/components/account/pack-list'
 import VerifyEmailForm from '@/components/account/verify-email-form'
@@ -77,6 +78,7 @@ export default async function ClaimPage({
               Payments are processed by Stripe. Credits appear on the account
               seconds after confirmation.
             </p>
+            <AgreementNotice action="purchasing credits" />
           </>
         ) : summary.email ? (
           <VerifyEmailForm token={token} email={summary.email} />

@@ -1,6 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, lt } from 'drizzle-orm'
 
 import { db } from '@/db/client'
 import { verificationCodes } from '@/db/schema'
@@ -26,6 +26,7 @@ interface Scope {
 const CODE_TTL_MS = 15 * 60_000
 const COOLDOWN_MS = 60_000
 const MAX_ATTEMPTS = 5
+const STALE_CODE_AGE_MS = 24 * 60 * 60_000
 
 const hashCode = (code: string) =>
   createHash('sha256').update(code).digest('hex')
@@ -112,5 +113,15 @@ export abstract class VerificationService {
       .where(eq(verificationCodes.id, row.id))
 
     return { ok: true }
+  }
+
+  // Codes carry emails and stay useful only briefly past expiry (to report
+  // "expired" instead of "not_found"), so stale rows are deleted daily.
+  static async sweepStaleCodes() {
+    const cutoff = new Date(Date.now() - STALE_CODE_AGE_MS)
+
+    await db
+      .delete(verificationCodes)
+      .where(lt(verificationCodes.expiresAt, cutoff))
   }
 }

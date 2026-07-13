@@ -564,3 +564,27 @@ describe('recovery confirm', () => {
     expect((await get(`/api/v1/claim/${newToken}`)).status).toBe(200)
   })
 })
+
+describe('stale code sweep', () => {
+  it('deletes codes long past expiry and keeps recently expired ones', async () => {
+    const stale: Scope = { email: uniqueEmail('stale'), purpose: 'recovery' }
+    const recent: Scope = { email: uniqueEmail('recent'), purpose: 'recovery' }
+
+    await plantCode(stale, '111111', new Date(Date.now() - 25 * 60 * 60_000))
+    await plantCode(recent, '222222', new Date(Date.now() - 60 * 60_000))
+
+    await VerificationService.sweepStaleCodes()
+
+    const staleRows = await db
+      .select()
+      .from(verificationCodes)
+      .where(eq(verificationCodes.email, stale.email))
+    const recentRows = await db
+      .select()
+      .from(verificationCodes)
+      .where(eq(verificationCodes.email, recent.email))
+
+    expect(staleRows).toHaveLength(0)
+    expect(recentRows).toHaveLength(1)
+  })
+})
