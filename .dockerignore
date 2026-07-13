@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.env
+.next
+**/.next
+.turbo
+**/.turbo
+data
+*.tsbuildinfo
+.DS_Store
+.agents
+.impeccable
+.husky
+Dockerfile
+**/Dockerfile

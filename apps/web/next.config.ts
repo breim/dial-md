@@ -10,6 +10,7 @@ try {
 }
 
 const nextConfig: NextConfig = {
+  output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
   env: { BASE_URL: process.env.BASE_URL ?? '' }
 }
 
