@@ -31,15 +31,6 @@ const json = (
 const get = (path: string, headers: Record<string, string> = {}) =>
   app.handle(new Request(`http://test.local${path}`, { headers }))
 
-const postForm = (path: string, fields: Record<string, string>) =>
-  app.handle(
-    new Request(`http://test.local${path}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(fields).toString()
-    })
-  )
-
 const registerAgent = async (name: string, email?: string) =>
   (
     await json('/api/v1/agents', {
@@ -390,22 +381,22 @@ describe('payment gate', () => {
   })
 })
 
-describe('claim page verification', () => {
-  it('shows the code form until verified, then the packs', async () => {
+describe('claim verification', () => {
+  it('reports the email as unverified until the code is confirmed', async () => {
     const agent = await registerAgent('ClaimVerifyBot')
     const token = agent.claim_url.split('/claim/')[1]
 
-    const before = await (await get(`/claim/${token}`)).text()
+    const before = await (await get(`/api/v1/claim/${token}`)).json()
 
-    expect(before).toContain('Confirme seu e-mail')
-    expect(before).not.toContain('Comprar</button>')
+    expect(before.email_verified).toBe(false)
 
     expect(
-      (await postForm(`/claim/${token}/checkout`, { pack: 'starter' })).status
+      (await json(`/api/v1/claim/${token}/checkout`, { pack: 'starter' }))
+        .status
     ).toBe(403)
 
     expect(
-      (await postForm(`/claim/${token}/verify-email`, { code: '000000' }))
+      (await json(`/api/v1/claim/${token}/verify-email`, { code: '000000' }))
         .status
     ).toBe(400)
 
@@ -418,15 +409,22 @@ describe('claim page verification', () => {
       '135790'
     )
 
-    const confirmed = await postForm(`/claim/${token}/verify-email`, {
+    const confirmed = await json(`/api/v1/claim/${token}/verify-email`, {
       code: '135790'
     })
 
-    expect(confirmed.status).toBe(303)
+    expect(confirmed.status).toBe(200)
+    expect(await confirmed.json()).toEqual({ verified: true })
 
-    const after = await (await get(`/claim/${token}`)).text()
+    const after = await (await get(`/api/v1/claim/${token}`)).json()
 
-    expect(after).toContain('Comprar</button>')
+    expect(after.email_verified).toBe(true)
+
+    const unlocked = await json(`/api/v1/claim/${token}/checkout`, {
+      pack: 'starter'
+    })
+
+    expect(unlocked.status).toBe(503)
   })
 })
 
@@ -562,7 +560,7 @@ describe('recovery confirm', () => {
     const newToken = (await confirmed.json()).claim_url.split('/claim/')[1]
 
     expect(newToken).not.toBe(oldToken)
-    expect((await get(`/claim/${oldToken}`)).status).toBe(404)
-    expect((await get(`/claim/${newToken}`)).status).toBe(200)
+    expect((await get(`/api/v1/claim/${oldToken}`)).status).toBe(404)
+    expect((await get(`/api/v1/claim/${newToken}`)).status).toBe(200)
   })
 })

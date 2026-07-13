@@ -97,6 +97,7 @@ All configuration lives in `.env` (see `.env.example` for the template).
 | ------------------------------------------- | ---------------- | ------------------------------------------------------------------ |
 | `PORT`                                      | server           | Default `3000`.                                                    |
 | `BASE_URL`                                  | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.    |
+| `WEB_URL`                                   | links            | Web app origin for claim links and Stripe return pages.            |
 | `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/dial_development`.               |
 | `DATABASE_HOST`                             | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket. |
 | `STRIPE_SECRET_KEY`                         | payments         | Use a restricted key (`rk_…`) in production.                       |

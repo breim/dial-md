@@ -83,8 +83,8 @@ export abstract class Billing {
         pack_id: pack.id,
         credit_usd_cents: String(pack.creditUsdCents)
       },
-      success_url: `${config.baseUrl}/claim/success`,
-      cancel_url: `${config.baseUrl}/claim/cancelled`
+      success_url: `${config.webUrl}/claim/success`,
+      cancel_url: `${config.webUrl}/claim/cancelled`
     })
 
     return session.url

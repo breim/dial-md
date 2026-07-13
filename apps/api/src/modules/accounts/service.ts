@@ -37,7 +37,7 @@ const generateApiKey = () => `dial_${randomBytes(24).toString('base64url')}`
 const generateClaimToken = () => randomBytes(16).toString('base64url')
 
 const buildClaimUrl = (claimToken: string) =>
-  `${config.baseUrl}/claim/${claimToken}`
+  `${config.webUrl}/claim/${claimToken}`
 
 export abstract class AccountService {
   static async register(name: string, email: string, description?: string) {

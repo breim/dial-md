@@ -4,6 +4,7 @@ process.env.BASE_URL = 'http://test.local'
 delete process.env.STRIPE_SECRET_KEY
 
 const { app } = await import('@/app')
+const { config } = await import('@/config')
 const { Ledger } = await import('@/modules/credits/ledger')
 const { AccountService } = await import('@/modules/accounts/service')
 
@@ -43,7 +44,7 @@ describe('POST /api/v1/agents', () => {
     const data = await res.json()
 
     expect(data.api_key).toStartWith('dial_')
-    expect(data.claim_url).toContain('/claim/')
+    expect(data.claim_url).toStartWith(`${config.webUrl}/claim/`)
   })
 
   it('rejects an empty name', async () => {
@@ -180,37 +181,60 @@ describe('ledger', () => {
   })
 })
 
-describe('claim page', () => {
-  it('renders for a valid claim token', async () => {
-    const agent = await registerAgent('ClaimBot')
-    const token = agent.claim_url.split('/claim/')[1]
+describe('claim', () => {
+  const claimToken = (agent: { claim_url: string }) =>
+    agent.claim_url.split('/claim/')[1]
+
+  it('redirects old claim links to the web app', async () => {
+    const agent = await registerAgent('ClaimRedirectBot')
+    const token = claimToken(agent)
     const res = await get(`/claim/${token}`)
 
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe(`${config.webUrl}/claim/${token}`)
+  })
+
+  it('returns the claim summary for a valid token', async () => {
+    const agent = await registerAgent('ClaimBot')
+    const res = await get(`/api/v1/claim/${claimToken(agent)}`)
+
     expect(res.status).toBe(200)
-    expect(await res.text()).toContain('ClaimBot')
+
+    const data = await res.json()
+
+    expect(data.name).toBe('ClaimBot')
+    expect(data.status).toBe('pending_claim')
+    expect(data.email).toBe('claimbot@test.local')
+    expect(data.email_verified).toBe(false)
+    expect(data.balance_usd).toBe(0)
+    expect(data.packs.length).toBeGreaterThan(0)
+    expect(data.packs[0].amount_cents).toBeGreaterThan(0)
   })
 
   it('404s for an unknown token', async () => {
-    const res = await get('/claim/nope')
+    const res = await get('/api/v1/claim/nope')
 
     expect(res.status).toBe(404)
   })
 
-  it('shows the invoices button', async () => {
-    const agent = await registerAgent('InvoiceClaimBot')
-    const token = agent.claim_url.split('/claim/')[1]
-    const res = await get(`/claim/${token}`)
+  it('blocks checkout until the email is verified', async () => {
+    const agent = await registerAgent('ClaimCheckoutBot')
+    const res = await json(`/api/v1/claim/${claimToken(agent)}/checkout`, {
+      pack: 'starter'
+    })
 
-    expect(await res.text()).toContain('Ver faturas')
+    expect(res.status).toBe(403)
   })
 
-  it('shows an empty state on the billing portal before any purchase', async () => {
+  it('returns a null portal url before any purchase', async () => {
     const agent = await registerAgent('PortalBot')
-    const token = agent.claim_url.split('/claim/')[1]
-    const res = await json(`/claim/${token}/billing-portal`, {})
+    const res = await json(
+      `/api/v1/claim/${claimToken(agent)}/billing-portal`,
+      {}
+    )
 
     expect(res.status).toBe(200)
-    expect(await res.text()).toContain('após a primeira compra')
+    expect((await res.json()).portal_url).toBeNull()
   })
 })
 

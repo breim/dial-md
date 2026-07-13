@@ -3,6 +3,7 @@ const port = Number(process.env.PORT ?? 3000)
 export const config = {
   port,
   baseUrl: process.env.BASE_URL ?? `http://localhost:${port}`,
+  webUrl: process.env.WEB_URL ?? 'http://localhost:3000',
   stripe: {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET
