@@ -2,12 +2,19 @@ import { createHmac } from 'node:crypto'
 
 import { describe, expect, it } from 'bun:test'
 
+import type { StartCallInput } from '@/modules/calls/provider'
+import { buildFirstMessage } from '@/modules/calls/prompt'
 import {
   extractDialmdCallId,
   verifyXaiSignature
 } from '@/modules/calls/xai-webhook'
 import type { XaiConfig } from '@/providers/xai'
 import { buildDialTwiml, mapTwilioStatus } from '@/providers/xai'
+import {
+  buildSessionSetup,
+  createSessionHooks,
+  isEndCallInvocation
+} from '@/providers/xai-session'
 
 const xaiConfig: XaiConfig = {
   apiKey: 'xai-key',
@@ -103,6 +110,171 @@ describe('verifyXaiSignature', () => {
       )
     ).toBe(false)
     expect(verifyXaiSignature(secret, { id: 'msg_1' }, 'original')).toBe(false)
+  })
+})
+
+describe('buildSessionSetup', () => {
+  const input: StartCallInput = {
+    callId: 'call_1',
+    toNumber: '+15551230000',
+    region: 'br',
+    objective: 'book a table for two',
+    language: 'pt-BR',
+    maxDurationMinutes: 5
+  }
+
+  it('pins the verbatim AI disclosure greeting in the instructions', () => {
+    const [session] = buildSessionSetup(input)
+
+    expect(session.session.instructions).toContain(
+      `"${buildFirstMessage('pt-BR')}"`
+    )
+  })
+
+  it('sends session.update then response.create so the agent speaks first', () => {
+    expect(buildSessionSetup(input).map(message => message.type)).toEqual([
+      'session.update',
+      'response.create'
+    ])
+  })
+
+  it('configures server_vad with a silence nudge and the primary-subtag language hint', () => {
+    const [session] = buildSessionSetup(input)
+
+    expect(session.session.turn_detection).toEqual({
+      type: 'server_vad',
+      idle_timeout_ms: 5000
+    })
+    expect(session.session.audio.input.transcription.language_hint).toBe('pt')
+  })
+
+  it('declares the end_call tool and instructs the goodbye-then-hangup order', () => {
+    const [session] = buildSessionSetup(input)
+
+    expect(session.session.tools).toHaveLength(1)
+    expect(session.session.tools[0].name).toBe('end_call')
+    expect(session.session.tools[0].parameters).toEqual({
+      type: 'object',
+      properties: {}
+    })
+    expect(session.session.instructions).toContain(
+      'Never call end_call before the objective is fully delivered'
+    )
+  })
+
+  it('keeps the conversational pacing and feminine voice rules', () => {
+    const [session] = buildSessionSetup(input)
+
+    expect(session.session.instructions).toContain(
+      'Personal or conversational calls'
+    )
+    expect(session.session.instructions).toContain('in the feminine')
+  })
+})
+
+describe('createSessionHooks', () => {
+  const TIMINGS = { drainMs: 40, idleMs: 120 }
+
+  const setup = () => {
+    const sent: string[] = []
+    let hangups = 0
+    const hooks = createSessionHooks(
+      { send: data => sent.push(data) },
+      () => hangups++,
+      () => {},
+      TIMINGS
+    )
+
+    return { sent, hooks, hangups: () => hangups }
+  }
+
+  it('bounces the first end_call with a delivery check, accepts the second exactly once', async () => {
+    const { sent, hooks, hangups } = setup()
+
+    hooks.onEndCall('fc_1')
+
+    expect(sent).toHaveLength(3)
+    expect(JSON.parse(sent[0])).toEqual({
+      type: 'session.update',
+      session: { turn_detection: { type: 'server_vad' } }
+    })
+
+    const rejection = JSON.parse(sent[1])
+
+    expect(rejection.type).toBe('conversation.item.create')
+    expect(rejection.item.type).toBe('function_call_output')
+    expect(rejection.item.call_id).toBe('fc_1')
+    expect(rejection.item.output).toContain('NOT HUNG UP')
+    expect(JSON.parse(sent[2])).toEqual({ type: 'response.create' })
+
+    hooks.onResponseDone()
+    hooks.onEndCall('fc_2')
+
+    expect(sent).toHaveLength(3)
+    expect(hangups()).toBe(0)
+
+    hooks.onResponseDone()
+    await Bun.sleep(TIMINGS.drainMs + TIMINGS.idleMs + 80)
+
+    expect(hangups()).toBe(1)
+  })
+
+  it('hangs up after the idle window when the second end_call never comes', async () => {
+    const { hooks, hangups } = setup()
+
+    hooks.onEndCall('fc_1')
+    hooks.onResponseDone()
+    hooks.onActivity()
+    hooks.onResponseDone()
+    await Bun.sleep(60)
+
+    expect(hangups()).toBe(0)
+
+    await Bun.sleep(140)
+
+    expect(hangups()).toBe(1)
+  })
+
+  it('keeps the call alive while the conversation continues', async () => {
+    const { hooks, hangups } = setup()
+
+    hooks.onEndCall('fc_1')
+    hooks.onResponseDone()
+    await Bun.sleep(60)
+    hooks.onActivity()
+    await Bun.sleep(140)
+
+    expect(hangups()).toBe(0)
+  })
+
+  it('never schedules a hangup before any end_call', async () => {
+    const { hooks, hangups } = setup()
+
+    hooks.onResponseDone()
+    await Bun.sleep(200)
+
+    expect(hangups()).toBe(0)
+  })
+})
+
+describe('isEndCallInvocation', () => {
+  it('matches only the completed end_call function event', () => {
+    expect(
+      isEndCallInvocation({
+        type: 'response.function_call_arguments.done',
+        name: 'end_call'
+      })
+    ).toBe(true)
+    expect(
+      isEndCallInvocation({
+        type: 'response.function_call_arguments.done',
+        name: 'ask_supervisor'
+      })
+    ).toBe(false)
+    expect(
+      isEndCallInvocation({ type: 'response.done', name: 'end_call' })
+    ).toBe(false)
+    expect(isEndCallInvocation({})).toBe(false)
   })
 })
 
