@@ -33,11 +33,13 @@ export const config = {
   twilio: {
     accountSid: process.env.TWILIO_ACCOUNT_SID,
     authToken: process.env.TWILIO_AUTH_TOKEN,
+    // `||`, not `??`: the .env ships empty per-region lines (e.g.
+    // TWILIO_FROM_NUMBER_US=), and "" would defeat nullish coalescing.
     fromNumbers: {
-      us: process.env.TWILIO_FROM_NUMBER_US,
-      eu: process.env.TWILIO_FROM_NUMBER_EU,
-      br: process.env.TWILIO_FROM_NUMBER_BR,
-      in: process.env.TWILIO_FROM_NUMBER_IN
+      us: process.env.TWILIO_FROM_NUMBER_US || process.env.TWILIO_FROM_NUMBER,
+      eu: process.env.TWILIO_FROM_NUMBER_EU || process.env.TWILIO_FROM_NUMBER,
+      br: process.env.TWILIO_FROM_NUMBER_BR || process.env.TWILIO_FROM_NUMBER,
+      in: process.env.TWILIO_FROM_NUMBER_IN || process.env.TWILIO_FROM_NUMBER
     }
   },
   xai: {

@@ -110,7 +110,8 @@ All configuration lives in `.env` (see `.env.example` for the template).
 | `ELEVENLABS_PHONE_NUMBER_ID_US/_EU/_BR/_IN` | calls            | Per-region caller IDs (`phnum_…`); fall back to the one above.     |
 | `ELEVENLABS_WEBHOOK_SECRET`                 | call settlement  | Signing secret of the post-call webhook.                           |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`  | x.ai provider    | Twilio API credentials used to originate x.ai calls.               |
-| `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN`         | x.ai provider    | Per-region caller IDs (E.164) for Twilio-originated calls.         |
+| `TWILIO_FROM_NUMBER`                        | x.ai provider    | Generic caller ID (E.164); region-specific numbers below override. |
+| `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN`         | x.ai provider    | Per-region caller IDs (E.164); fall back to the one above.         |
 | `XAI_API_KEY`                               | x.ai provider    | Grok Voice API key.                                                |
 | `XAI_SIP_NUMBER`                            | x.ai provider    | Number registered at xAI as `byo_trunk` (see section 11).          |
 | `XAI_WEBHOOK_SECRET`                        | x.ai provider    | `dispatch_signing_secret` from the xAI number registration.        |
