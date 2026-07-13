@@ -62,6 +62,9 @@ export const calls = pgTable(
       .references(() => accounts.id),
     provider: text('provider').notNull(),
     providerCallId: text('provider_call_id').unique(),
+    // xAI realtime session id from the incoming-call webhook; correlates a
+    // call row with xAI-side observability (recordings, transcripts).
+    providerSessionId: text('provider_session_id').unique(),
     toNumber: text('to_number').notNull(),
     region: text('region').$type<Region>().notNull(),
     objective: text('objective').notNull(),

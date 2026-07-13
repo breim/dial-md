@@ -1,8 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
+import { eq } from 'drizzle-orm'
 import { Elysia, t } from 'elysia'
 
 import { config } from '@/config'
+import { db } from '@/db/client'
+import { calls } from '@/db/schema'
 import { attachXaiCall } from '@/providers/xai-session'
 
 // Standard Webhooks scheme: HMAC-SHA256 over `${id}.${timestamp}.${body}`,
@@ -69,7 +72,7 @@ interface IncomingCallPayload {
 
 export const xaiWebhookRoutes = new Elysia().post(
   '/webhooks/xai',
-  ({ body, headers, status }) => {
+  async ({ body, headers, status }) => {
     const secret = config.xai.webhookSecret
 
     if (!secret) {
@@ -93,10 +96,17 @@ export const xaiWebhookRoutes = new Elysia().post(
     const event = JSON.parse(body) as IncomingCallPayload
 
     if (event.type === 'realtime.call.incoming' && event.data?.call_id) {
-      attachXaiCall(
+      const callId = attachXaiCall(
         event.data.call_id,
         extractDialmdCallId(event.data.sip_headers)
       )
+
+      if (callId) {
+        await db
+          .update(calls)
+          .set({ providerSessionId: event.data.call_id })
+          .where(eq(calls.id, callId))
+      }
     }
 
     return { received: true }
