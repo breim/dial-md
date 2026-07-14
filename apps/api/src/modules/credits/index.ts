@@ -1,6 +1,7 @@
 import { Elysia, t } from 'elysia'
 
 import { auth } from '@/plugins/auth'
+import { config } from '@/config'
 import { Billing } from '@/modules/billing/stripe'
 import { Ledger } from '@/modules/credits/ledger'
 import { PACKS } from '@/modules/credits/packs'
@@ -32,6 +33,13 @@ export const creditRoutes = new Elysia({ prefix: '/api/v1' })
   .post(
     '/topups',
     async ({ account, body, status }) => {
+      if (config.killSwitch) {
+        return status(503, {
+          error:
+            'Top-ups are temporarily paused by the operator. Try again later.'
+        })
+      }
+
       if (!account.email) {
         return status(403, {
           error: 'Email required before payments.',

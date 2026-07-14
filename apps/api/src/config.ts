@@ -4,6 +4,11 @@ export const config = {
   port,
   baseUrl: process.env.BASE_URL ?? `http://localhost:${port}`,
   webUrl: process.env.WEB_URL ?? 'http://localhost:3000',
+  // Getter so a restart with KILL_SWITCH set (any non-empty value) takes
+  // effect without touching the rest of the config; tests toggle it too.
+  get killSwitch() {
+    return Boolean(process.env.KILL_SWITCH)
+  },
   stripe: {
     secretKey: process.env.STRIPE_SECRET_KEY,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET

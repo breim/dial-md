@@ -1,5 +1,6 @@
 import { Elysia, t } from 'elysia'
 
+import { config } from '@/config'
 import { BLOCKED_PREFIXES, resolveRegion } from '@/modules/calls/regions'
 import type { Call } from '@/modules/calls/service'
 import {
@@ -46,6 +47,13 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
   .post(
     '/calls',
     async ({ account, body, status }) => {
+      if (config.killSwitch) {
+        return status(503, {
+          error:
+            'New calls are temporarily paused by the operator. Try again later.'
+        })
+      }
+
       if (BLOCKED_PREFIXES.some(prefix => body.to_number.startsWith(prefix))) {
         return status(422, { error: 'This destination number is blocked' })
       }
