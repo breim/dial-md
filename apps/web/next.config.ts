@@ -11,7 +11,19 @@ try {
 
 const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === 'standalone' ? 'standalone' : undefined,
-  env: { BASE_URL: process.env.BASE_URL ?? '' }
+  env: { BASE_URL: process.env.BASE_URL ?? '' },
+  headers: async () => [
+    {
+      source: '/',
+      headers: [
+        {
+          key: 'Link',
+          value:
+            '</.well-known/api-catalog>; rel="api-catalog", </skill.md>; rel="service-doc"'
+        }
+      ]
+    }
+  ]
 }
 
 export default nextConfig

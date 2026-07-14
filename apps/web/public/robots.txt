@@ -3,4 +3,7 @@
 # Agents: start at /skill.md — see /llms.txt for an overview.
 
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
+
+Sitemap: https://dial.md/sitemap.xml

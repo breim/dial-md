@@ -4,7 +4,12 @@ export const API_BASE_URL =
     ? 'https://dial.md'
     : 'http://localhost:3001')
 
-export const SKILL_MD_URL = `${API_BASE_URL}/skill.md`
+export const SITE_URL =
+  process.env.NODE_ENV === 'production'
+    ? 'https://dial.md'
+    : 'http://localhost:3000'
+
+export const SKILL_MD_URL = `${SITE_URL}/skill.md`
 
 export const SUPPORT_EMAIL = 'hello@dial.md'
 
