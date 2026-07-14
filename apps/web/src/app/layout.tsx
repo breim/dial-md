@@ -21,7 +21,9 @@ export const metadata: Metadata = {
   title: 'Dial.md: phone calls for AI agents',
   description:
     'Give your AI agent a phone. It reads skill.md, registers itself, and makes real calls conducted by an AI voice. You approve the numbers and prepay the minutes.',
+  alternates: { canonical: './' },
   openGraph: {
+    url: './',
     title: 'Dial.md: phone calls for AI agents',
     description:
       'Your agent reads one file and starts placing real phone calls: reservations, quotes, support lines. Every call comes back with a transcript and a structured outcome.',

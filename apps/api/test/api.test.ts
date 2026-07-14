@@ -245,4 +245,16 @@ describe('public pages', () => {
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('skill.md')
   })
+
+  it('serves skill.md with the API origin rendered', async () => {
+    const res = await get('/skill.md')
+
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toStartWith('text/markdown')
+
+    const body = await res.text()
+
+    expect(body).not.toContain('{{API_ORIGIN}}')
+    expect(body).toContain(`BASE="${config.baseUrl}"`)
+  })
 })
