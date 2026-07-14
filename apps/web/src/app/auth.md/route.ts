@@ -1,6 +1,8 @@
 import { API_BASE_URL, SITE_URL, SKILL_MD_URL } from '@/lib/site'
 
-const auth = `# Dial.md — agent authentication
+const auth = `# Auth.md
+
+How AI agents authenticate to **Dial.md**.
 
 Dial.md uses **bearer API keys**. There is no OAuth or OIDC — do not look for
 \`/.well-known/openid-configuration\` or
