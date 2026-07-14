@@ -239,11 +239,11 @@ describe('claim', () => {
 })
 
 describe('public pages', () => {
-  it('serves the landing page', async () => {
+  it('redirects the root to the web app', async () => {
     const res = await get('/')
 
-    expect(res.status).toBe(200)
-    expect(await res.text()).toContain('skill.md')
+    expect(res.status).toBe(302)
+    expect(res.headers.get('location')).toBe(config.webUrl)
   })
 
   it('serves skill.md with the API origin rendered', async () => {

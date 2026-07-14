@@ -16,12 +16,3 @@ describe('GET /start', () => {
     expect(res.headers.get('location')).toBe(`${config.webUrl}/start`)
   })
 })
-
-describe('landing', () => {
-  it('links humans to /start', async () => {
-    const res = await get('/')
-
-    expect(res.status).toBe(200)
-    expect(await res.text()).toContain('/start')
-  })
-})
