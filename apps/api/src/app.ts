@@ -36,6 +36,10 @@ price checks, getting things solved. Prepaid credits, no subscription.</p>
 set us up on Dial.md and send me back the activation link.</code></p>
 </body></html>`
 
+const skillMd = (
+  await Bun.file(new URL('../public/skill.md', import.meta.url)).text()
+).replaceAll('{{API_ORIGIN}}', config.baseUrl)
+
 export const app = new Elysia()
   .use(cors())
   .get(
@@ -48,7 +52,7 @@ export const app = new Elysia()
   .get(
     '/skill.md',
     () =>
-      new Response(Bun.file(new URL('../public/skill.md', import.meta.url)), {
+      new Response(skillMd, {
         headers: { 'content-type': 'text/markdown; charset=utf-8' }
       })
   )
