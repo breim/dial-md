@@ -8,8 +8,9 @@ import {
   extractDialmdCallId,
   verifyXaiSignature
 } from '@/modules/calls/xai-webhook'
+import { ProviderRegistry } from '@/modules/calls/registry'
 import type { XaiConfig } from '@/providers/xai'
-import { buildDialTwiml, mapTwilioStatus } from '@/providers/xai'
+import { buildDialTwiml, mapTwilioStatus, XaiProvider } from '@/providers/xai'
 import {
   buildSessionSetup,
   createSessionHooks,
@@ -52,6 +53,51 @@ describe('mapTwilioStatus', () => {
       answered: false
     })
     expect(mapTwilioStatus('queued').answered).toBe(false)
+  })
+})
+
+describe('buildFirstMessage', () => {
+  it('greets in the requested language for each supported greeting', () => {
+    expect(buildFirstMessage('fr-FR')).toContain('assistante')
+    expect(buildFirstMessage('de-DE')).toContain('KI-Assistentin')
+    expect(buildFirstMessage('it-IT')).toContain('intelligenza artificiale')
+    expect(buildFirstMessage('pt-BR')).toContain('inteligência artificial')
+  })
+
+  it('falls back to the English greeting for languages without one', () => {
+    expect(buildFirstMessage('ja')).toBe(buildFirstMessage('en'))
+    expect(buildFirstMessage('ja')).toContain('AI assistant')
+  })
+})
+
+describe('XaiProvider capabilities', () => {
+  it('advertises the xAI-supported languages so agents can request them', () => {
+    const provider = new XaiProvider(xaiConfig)
+
+    for (const lang of [
+      'en',
+      'es',
+      'pt',
+      'fr',
+      'de',
+      'it',
+      'ru',
+      'ar',
+      'ja',
+      'ko',
+      'vi',
+      'zh'
+    ]) {
+      expect(provider.capabilities.languages).toContain(lang)
+    }
+  })
+
+  it('is routable for a language only xAI covers', () => {
+    const registry = new ProviderRegistry()
+
+    registry.register(new XaiProvider(xaiConfig))
+
+    expect(registry.pick('ja', 'us')?.id).toBe('xai')
   })
 })
 

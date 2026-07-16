@@ -256,5 +256,6 @@ describe('public pages', () => {
 
     expect(body).not.toContain('{{API_ORIGIN}}')
     expect(body).toContain(`BASE="${config.baseUrl}"`)
+    expect(body).toContain("the destination country's language")
   })
 })
