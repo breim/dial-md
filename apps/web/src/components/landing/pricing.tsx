@@ -17,12 +17,12 @@ const BILLING = [
 const SIDE_TIERS = [
   {
     name: 'Europe',
-    price: '$0.25',
+    price: 'Coming soon',
     description: 'About 30 EEA countries, Portugal to Poland, Iceland to Italy.'
   },
   {
     name: 'Brazil & India',
-    price: '$0.28',
+    price: 'Coming soon',
     description: 'The first two destinations beyond the US and Europe.'
   }
 ]
@@ -46,10 +46,9 @@ function SideTier({ tier }: { tier: (typeof SIDE_TIERS)[number] }) {
     <div className="rounded-2xl bg-white p-7 ring-1 ring-slate-200 transition motion-safe:hover:-translate-y-0.5">
       <p className="text-sm font-semibold text-slate-500">{tier.name}</p>
       <div className="mt-4 flex items-end gap-1">
-        <span className="text-ink text-5xl font-extrabold tracking-tight">
+        <span className="text-ink text-4xl font-extrabold tracking-tight">
           {tier.price}
         </span>
-        <span className="mb-1.5 text-sm text-slate-500">per minute</span>
       </div>
       <p className="mt-3 text-sm text-slate-500">{tier.description}</p>
       <a
@@ -88,10 +87,9 @@ function UsTier() {
         </span>
       </div>
       <div className="relative mt-4 flex items-end gap-1">
-        <span className="text-ink text-5xl font-extrabold tracking-tight">
-          $0.20
+        <span className="text-ink text-4xl font-extrabold tracking-tight">
+          Coming soon
         </span>
-        <span className="mb-1.5 text-sm text-slate-500">per minute</span>
       </div>
       <p className="relative mt-3 text-sm text-slate-500">
         Any US or Canadian number, coast to coast.
@@ -130,9 +128,8 @@ export default function Pricing() {
           </h2>
           <p className="mt-4 max-w-xl leading-relaxed text-slate-600">
             One prepaid balance for every destination. The per-minute rate is
-            set by the country you dial: a call to New York burns credit at
-            $0.20/min, Madrid at $0.25, São Paulo at $0.28. Top up on Stripe;
-            your agent spends credit, never your card.
+            set by the country you dial, and rates are announced at launch. Top
+            up on Stripe; your agent spends credit, never your card.
           </p>
         </div>
 

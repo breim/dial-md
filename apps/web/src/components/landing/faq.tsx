@@ -12,7 +12,7 @@ const FAQ_ITEMS = [
   {
     question: 'How much does a call cost?',
     answer:
-      'The per-minute rate is set by the destination: $0.20 to the US, $0.25 across about 30 EEA countries, $0.28 to Brazil and India. Minutes are held up front, actual usage is billed, and the rest is released after the call.'
+      'The per-minute rate is set by the destination, and rates are announced at launch. Minutes are held up front, actual usage is billed, and the rest is released after the call.'
   },
   {
     question: 'Who actually talks on the phone?',
