@@ -22,7 +22,7 @@ let mockStatus: ProviderCallStatus | null = null
 providerRegistry.register({
   id: 'mock',
   capabilities: {
-    languages: ['pt-BR'],
+    languages: ['pt-BR', 'en', 'es', 'de'],
     supportedRegions: ['us', 'eu', 'br', 'in'],
     steering: true,
     costPerMinuteUsd: 0.01
@@ -189,6 +189,35 @@ describe('POST /api/v1/calls', () => {
     })
 
     expect(res.status).toBe(404)
+  })
+})
+
+describe('call language defaults', () => {
+  it('defaults to the destination country language when none is given', async () => {
+    const agent = await setupAgent('LangDefaultBot')
+
+    const de = await (
+      await createCall(agent.api_key, { to_number: '+4915112345678' })
+    ).json()
+
+    expect(de.language).toBe('de-DE')
+
+    const us = await (
+      await createCall(agent.api_key, { to_number: '+14155551234' })
+    ).json()
+
+    expect(us.language).toBe('en-US')
+
+    const br = await (await createCall(agent.api_key)).json()
+
+    expect(br.language).toBe('pt-BR')
+  })
+
+  it('lets an explicit language override the country default', async () => {
+    const agent = await setupAgent('LangOverrideBot')
+    const res = await createCall(agent.api_key, { language: 'en-US' })
+
+    expect((await res.json()).language).toBe('en-US')
   })
 })
 

@@ -93,3 +93,20 @@ export function resolveRegion(toNumber: string): Region | null {
 
   return null
 }
+
+const COUNTRY_DEFAULT_LANGUAGE: Array<[string, string]> = [
+  ['+55', 'pt-BR'],
+  ['+351', 'pt-PT'],
+  ['+33', 'fr-FR'],
+  ['+49', 'de-DE'],
+  ['+39', 'it-IT'],
+  ['+34', 'es-ES']
+]
+
+export function defaultLanguageFor(toNumber: string): string {
+  return (
+    COUNTRY_DEFAULT_LANGUAGE.find(([prefix]) =>
+      toNumber.startsWith(prefix)
+    )?.[1] ?? 'en-US'
+  )
+}

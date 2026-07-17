@@ -25,6 +25,10 @@ setInterval(retentionSweep, 24 * 60 * 60_000)
 console.warn(`📞 Dial.md running at ${config.baseUrl}`)
 console.warn(`   skill.md: ${config.baseUrl}/skill.md`)
 
+if (process.env.NODE_ENV !== 'production') {
+  console.warn(`   🎙️  agent test: ${config.webUrl}/admin/agent-test`)
+}
+
 if (!config.stripe.secretKey) {
   console.warn(
     '⚠️  STRIPE_SECRET_KEY not set — top-ups will return 503 until configured'

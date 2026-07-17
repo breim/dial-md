@@ -24,13 +24,8 @@ Start at ${SKILL_MD_URL} — canonical instructions to register
 
 ## Pricing
 
-Prepaid credits, no subscription. Credit is spent per minute by destination:
-
-| Destination | Rate |
-|-------------|------|
-| US & Canada | $0.20/min |
-| Europe (EEA) | $0.25/min |
-| Brazil & India | $0.28/min |
+Prepaid credits, no subscription. Credit is spent per minute by destination —
+US & Canada, Europe (EEA), and Brazil & India. Rates are announced at launch.
 
 ## Good to know
 

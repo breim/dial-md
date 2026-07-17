@@ -1,7 +1,11 @@
 import { Elysia, t } from 'elysia'
 
 import { config } from '@/config'
-import { BLOCKED_PREFIXES, resolveRegion } from '@/modules/calls/regions'
+import {
+  BLOCKED_PREFIXES,
+  defaultLanguageFor,
+  resolveRegion
+} from '@/modules/calls/regions'
 import type { Call } from '@/modules/calls/service'
 import {
   CallService,
@@ -73,7 +77,7 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
           region,
           objective: body.objective,
           context: body.context,
-          language: body.language ?? 'pt-BR',
+          language: body.language ?? defaultLanguageFor(body.to_number),
           maxDurationMinutes: body.max_duration_minutes ?? 5
         })
 

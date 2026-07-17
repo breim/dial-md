@@ -173,7 +173,7 @@ const isActivityEvent = (type: string) =>
   type === 'response.created' ||
   type === 'conversation.item.input_audio_transcription.completed'
 
-function handleRealtimeMessage(
+export function handleRealtimeMessage(
   raw: unknown,
   transcript: TranscriptEntry[],
   log: (message: string) => void,

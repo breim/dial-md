@@ -9,6 +9,26 @@ import {
 } from '@/modules/verification/emails'
 import { VerificationService } from '@/modules/verification/service'
 import { auth } from '@/plugins/auth'
+import { rateLimit, type RateRule } from '@/plugins/rate-limit'
+
+const RATE_WINDOW_MS = 15 * 60_000
+
+export const RATE_LIMITS = {
+  register: [
+    { name: 'register-email', by: 'email', limit: 5, windowMs: RATE_WINDOW_MS },
+    { name: 'register-ip', by: 'ip', limit: 20, windowMs: RATE_WINDOW_MS }
+  ],
+  recovery: [
+    { name: 'recovery-email', by: 'email', limit: 5, windowMs: RATE_WINDOW_MS },
+    { name: 'recovery-ip', by: 'ip', limit: 15, windowMs: RATE_WINDOW_MS }
+  ],
+  emailChange: [
+    { name: 'email-change-ip', by: 'ip', limit: 10, windowMs: RATE_WINDOW_MS }
+  ],
+  keyRotation: [
+    { name: 'key-rotation-ip', by: 'ip', limit: 10, windowMs: RATE_WINDOW_MS }
+  ]
+} satisfies Record<string, RateRule[]>
 
 const ROTATED_KEY_NOTICE =
   'Save it now, it is shown only once: export it as DIAL_API_KEY and update ' +
@@ -43,6 +63,7 @@ const verifyFailure = (
 
 export const accountRoutes = new Elysia({ prefix: '/api/v1' })
   .use(auth)
+  .use(rateLimit)
   .model({
     createAgent: t.Object({
       name: t.String({ minLength: 1, maxLength: 80 }),
@@ -76,7 +97,7 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
           'activate this account.'
       })
     },
-    { body: 'createAgent' }
+    { body: 'createAgent', rateLimit: RATE_LIMITS.register }
   )
   .post(
     '/me/email',
@@ -112,7 +133,11 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
 
       return { message: `Verification code sent to ${email}` }
     },
-    { requireAgent: true, body: 'emailBody' }
+    {
+      requireAgent: true,
+      body: 'emailBody',
+      rateLimit: RATE_LIMITS.emailChange
+    }
   )
   .post(
     '/me/email/verify',
@@ -179,7 +204,7 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
         message: `Code sent to ${account.email}. Confirm with POST /api/v1/me/api-key/rotate/confirm.`
       })
     },
-    { requireAgent: true }
+    { requireAgent: true, rateLimit: RATE_LIMITS.keyRotation }
   )
   .post(
     '/me/api-key/rotate/confirm',
@@ -238,7 +263,7 @@ export const accountRoutes = new Elysia({ prefix: '/api/v1' })
           'If a recoverable account exists for this email, a code was sent.'
       })
     },
-    { body: 'emailBody' }
+    { body: 'emailBody', rateLimit: RATE_LIMITS.recovery }
   )
   .post(
     '/recovery/confirm',

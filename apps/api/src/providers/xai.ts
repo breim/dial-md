@@ -66,7 +66,24 @@ export class XaiProvider implements VoiceCallProvider {
 
   constructor(private readonly config: XaiConfig) {
     this.capabilities = {
-      languages: ['en', 'es', 'pt', 'hi', 'fr', 'de', 'it'],
+      languages: [
+        'en',
+        'es',
+        'pt',
+        'fr',
+        'de',
+        'it',
+        'ru',
+        'ar',
+        'hi',
+        'bn',
+        'id',
+        'zh',
+        'ja',
+        'ko',
+        'tr',
+        'vi'
+      ],
       supportedRegions: configuredRegions(config.twilio.fromNumbers),
       steering: false,
       costPerMinuteUsd: 0.06

@@ -1,22 +1,22 @@
 export const emailVerifyEmail = (accountName: string, code: string) => ({
-  subject: `Seu código Dial.md: ${code}`,
+  subject: `Your Dial.md code: ${code}`,
   text:
-    `Olá!\n\n` +
-    `Seu código de verificação do Dial.md é: ${code}\n\n` +
-    `Ele vale por 15 minutos. Digite-o na página de ativação da conta do agente ` +
-    `"${accountName}" ou informe ao seu agente para confirmar pela API.\n\n` +
-    `Se você não pediu este código, ignore este e-mail.`
+    `Hi!\n\n` +
+    `Your Dial.md verification code is: ${code}\n\n` +
+    `It is valid for 15 minutes. Enter it on the activation page for the ` +
+    `"${accountName}" agent account, or give it to your agent to confirm via the API.\n\n` +
+    `If you did not request this code, ignore this email.`
 })
 
 export const keyRotationEmail = (accountName: string, code: string) => ({
-  subject: `Código para trocar a chave de API: ${code}`,
+  subject: `Code to rotate your API key: ${code}`,
   text:
-    `Olá!\n\n` +
-    `Recebemos um pedido para trocar a chave de API da conta do agente ` +
-    `"${accountName}" no Dial.md.\n\n` +
-    `Código de confirmação: ${code} (vale por 15 minutos)\n\n` +
-    `Se você não pediu isso, ignore este e-mail e avise seu agente: ` +
-    `a chave atual pode estar comprometida.`
+    `Hi!\n\n` +
+    `We received a request to rotate the API key for the ` +
+    `"${accountName}" agent account on Dial.md.\n\n` +
+    `Confirmation code: ${code} (valid for 15 minutes)\n\n` +
+    `If you did not request this, ignore this email and alert your agent: ` +
+    `the current key may be compromised.`
 })
 
 export const recoveryEmail = (
@@ -28,17 +28,16 @@ export const recoveryEmail = (
     .join('\n')
 
   return {
-    subject: 'Recuperação de acesso ao Dial.md',
+    subject: 'Dial.md access recovery',
     text:
-      `Olá!\n\n` +
-      `Recebemos um pedido de recuperação de chave de API para este e-mail no Dial.md.\n\n` +
-      `Contas associadas a este e-mail:\n${accountList}\n\n` +
-      `Código de recuperação: ${code} (vale por 15 minutos, uso único: ` +
-      `para recuperar mais de uma conta, peça um novo código depois)\n\n` +
-      `Informe ao seu agente o código e o account_id da conta desejada. ` +
-      `Ele confirma com POST /api/v1/recovery/confirm e recebe uma nova chave ` +
-      `de API e um novo link de compra; a chave e o link antigos deixam de ` +
-      `funcionar.\n\n` +
-      `Se você não pediu isso, ignore este e-mail.`
+      `Hi!\n\n` +
+      `We received an API key recovery request for this email on Dial.md.\n\n` +
+      `Accounts associated with this email:\n${accountList}\n\n` +
+      `Recovery code: ${code} (valid for 15 minutes, single use: ` +
+      `to recover more than one account, request a new code afterward)\n\n` +
+      `Give your agent the code and the account_id of the account you want. ` +
+      `It confirms with POST /api/v1/recovery/confirm and receives a new API ` +
+      `key and a new purchase link; the old key and link stop working.\n\n` +
+      `If you did not request this, ignore this email.`
   }
 }

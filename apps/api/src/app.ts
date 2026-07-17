@@ -3,6 +3,7 @@ import { Elysia } from 'elysia'
 
 import { config } from '@/config'
 import { accountRoutes } from '@/modules/accounts'
+import { agentTestRoutes } from '@/modules/agent-test'
 import { webhookRoutes } from '@/modules/billing/webhook'
 import { callRoutes } from '@/modules/calls'
 import { elevenLabsWebhookRoutes } from '@/modules/calls/webhook'
@@ -38,3 +39,9 @@ export const app = new Elysia()
   .use(elevenLabsWebhookRoutes)
   .use(xaiWebhookRoutes)
   .use(claimRoutes)
+
+// Local-only admin voice-agent test console: a browser soft-phone to the real
+// xAI session. Never registered in production so it stays gate-free yet unexposed.
+if (process.env.NODE_ENV !== 'production') {
+  app.use(agentTestRoutes)
+}

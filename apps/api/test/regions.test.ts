@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 import {
   BLOCKED_PREFIXES,
+  defaultLanguageFor,
   RATE_USD_CENTS_PER_MINUTE,
   resolveRegion
 } from '@/modules/calls/regions'
@@ -43,6 +44,23 @@ describe('resolveRegion', () => {
   it('rejects unsupported destinations', () => {
     expect(resolveRegion('+79161234567')).toBeNull()
     expect(resolveRegion('+8613912345678')).toBeNull()
+  })
+})
+
+describe('defaultLanguageFor', () => {
+  it('maps each localized country to its own language', () => {
+    expect(defaultLanguageFor('+5511999990000')).toBe('pt-BR')
+    expect(defaultLanguageFor('+351912345678')).toBe('pt-PT')
+    expect(defaultLanguageFor('+33612345678')).toBe('fr-FR')
+    expect(defaultLanguageFor('+4915112345678')).toBe('de-DE')
+    expect(defaultLanguageFor('+393401234567')).toBe('it-IT')
+    expect(defaultLanguageFor('+34695464918')).toBe('es-ES')
+  })
+
+  it('falls back to English for the US, India and any other destination', () => {
+    expect(defaultLanguageFor('+14155551234')).toBe('en-US')
+    expect(defaultLanguageFor('+919876543210')).toBe('en-US')
+    expect(defaultLanguageFor('+31612345678')).toBe('en-US')
   })
 })
 

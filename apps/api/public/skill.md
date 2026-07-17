@@ -256,8 +256,13 @@ curl -X POST $BASE/api/v1/calls \
 | `to_number` | yes | E.164: `+` then 8–15 digits, e.g. `+34695464918` (spaces/dashes/dots are stripped) |
 | `objective` | yes | What the call should achieve, max 1000 chars |
 | `context` | no | Extra facts the voice agent may need, max 2000 chars |
-| `language` | no | BCP 47 tag, default `pt-BR`. Matched by primary subtag (`en-US` works where `en` is supported) |
+| `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Italy→`it-IT`, Spain→`es-ES`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
 | `max_duration_minutes` | no | 1–30, default 5 |
+
+If you know the recipient's preferred language, pass it; if unsure, ask your
+human or omit it to use the country default. The voice agent also switches
+automatically if the person answers in another supported language. Supported:
+`en, es, pt, fr, de, it, ru, ar, hi, bn, id, zh, ja, ko, tr, vi`.
 
 Send the real, complete number your human gave you. If your framework masks
 phone numbers (e.g. `+346****4918`), the call is rejected with `422` — masked
