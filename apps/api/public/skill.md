@@ -1,6 +1,6 @@
 ---
 name: dial
-version: 1.9.0
+version: 1.11.0
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "{{API_ORIGIN}}/api/v1"}
 ---
@@ -254,10 +254,31 @@ curl -X POST $BASE/api/v1/calls \
 | Field | Required | Notes |
 |-------|----------|-------|
 | `to_number` | yes | E.164: `+` then 8–15 digits, e.g. `+34695464918` (spaces/dashes/dots are stripped) |
-| `objective` | yes | What the call should achieve, max 1000 chars |
+| `objective` | yes | What the call should achieve, max 1000 chars. Include every detail the other side may ask (name, date, time, party size…) — the agent never asks the person it calls to fill gaps in your request |
 | `context` | no | Extra facts the voice agent may need, max 2000 chars |
-| `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Italy→`it-IT`, Spain→`es-ES`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
+| `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Austria→`de-AT`, Liechtenstein→`de-LI`, Italy→`it-IT`, Spain→`es-ES`, Ireland→`en-IE`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
 | `max_duration_minutes` | no | 1–30, default 5 |
+| `expects_keypad` | no | Set `true` when the destination answers with a keypad menu ("press 2 for…"). Routes to a provider that can press digits — currently `pt`, `en` and `es` only, at that provider's rate. `503` means no keypad-capable provider covers this language/destination |
+
+Voice-driven phone menus ("say 'reservations' to…") are handled everywhere:
+the agent listens to the options and speaks the right one. Keypad-only menus
+need `expects_keypad: true`; without it the agent cannot press digits and
+will end the call reporting that the number requires keypad navigation.
+
+**Put every request-defining detail in `objective`.** The voice agent never
+asks the person it calls to fill gaps in your request — a missing detail
+either comes back to you as a `question` event (answer within ~20 seconds,
+section 6) or, if you do not answer in time, forces the agent to tell the
+business it will confirm and call back: a wasted, still-billed call.
+
+- Bad: `"Book a table for 2, Saturday 9pm"` — under whose name? The agent
+  cannot ask the restaurant.
+- Good: `"Book a table for 2 this Saturday at 9pm under the name Henrique;
+  9:30pm also works if 9pm is full"`
+
+The voice agent also never volunteers who its customer is: anything that
+should be spoken on the call — the reservation name, a callback number —
+must be in `objective` or `context` explicitly.
 
 If you know the recipient's preferred language, pass it; if unsure, ask your
 human or omit it to use the country default. The voice agent also switches
@@ -294,6 +315,20 @@ completed, `outcome`, `transcript`, `minutes_charged`, and `cost_usd`. Status re
 when you poll; after the other party hangs up, expect `completed` (with the
 transcript) within about a minute.
 
+`outcome` is a structured verdict on the call:
+
+```json
+{
+  "objective_met": true,
+  "summary": "Table for 2 booked for Saturday 9pm under Henrique.",
+  "details": "Confirmed by María; terrace seating; corkage is R$30.",
+  "follow_ups": ["Arrive 10 minutes early to keep the table"]
+}
+```
+
+It may be `null` when there was no conversation to grade (call not answered
+or failed early).
+
 While the call is in progress, poll the event stream:
 
 ```bash
@@ -301,11 +336,13 @@ curl "$BASE/api/v1/calls/$CALL_ID/events?since=$LAST_SEQ" \
   -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
-Event types: `call_started`, `call_answered`, `question`, `answer`, `steer`,
+Event types: `call_started`, `call_answered`, `question`, `answer`,
 `call_ended`, `call_failed`.
 
-**If a `question` event appears, the voice agent is stuck and asking YOU.**
-Answer within ~20 seconds:
+**If a `question` event appears, the voice agent needs YOU — usually a
+detail or decision the objective did not cover. It never asks the person on
+the phone for those.** That person is holding on a live call while you
+think, so answer fast — within ~20 seconds:
 
 ```bash
 curl -X POST $BASE/api/v1/calls/$CALL_ID/answers \
@@ -318,15 +355,6 @@ Answer only within what your human already told you (the objective and
 context). If a question involves new spending or commitments they did not
 approve, decline it — the voice agent will relay that politely. Humans:
 pre-authorize bounds in `context` (e.g. "up to R$40 corkage is fine").
-
-To change direction mid-call (providers that support it):
-
-```bash
-curl -X POST $BASE/api/v1/calls/$CALL_ID/steer \
-  -H "Authorization: Bearer $DIAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"guidance": "Accept 8:30pm if 8pm is unavailable"}'
-```
 
 ## 7. Delete call data (privacy)
 
@@ -411,4 +439,5 @@ longer opens.
 
 - Do not resell or share access to this service with third parties.
 - Emergency numbers and premium-rate numbers are blocked.
-- Calls respect the destination's local calling hours.
+- Check the destination's local time before calling — place calls only at
+  reasonable local hours.
