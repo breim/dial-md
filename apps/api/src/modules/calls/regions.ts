@@ -94,14 +94,45 @@ export function resolveRegion(toNumber: string): Region | null {
   return null
 }
 
+// Only countries whose dominant language a provider supports: multilingual
+// countries (Belgium, Luxembourg, Cyprus) and unsupported languages (Dutch,
+// Nordics, Polish…) deliberately keep the English fallback. Longer prefixes
+// come first so they are matched before any shorter one.
 const COUNTRY_DEFAULT_LANGUAGE: Array<[string, string]> = [
-  ['+55', 'pt-BR'],
+  ['+423', 'de-LI'],
   ['+351', 'pt-PT'],
+  ['+353', 'en-IE'],
+  ['+55', 'pt-BR'],
   ['+33', 'fr-FR'],
+  ['+43', 'de-AT'],
   ['+49', 'de-DE'],
   ['+39', 'it-IT'],
   ['+34', 'es-ES']
 ]
+
+// Rough but sufficient for greetings and resolving "today": one canonical
+// zone per dial code (São Paulo stands in for all of Brazil; India has a
+// single zone). Countries we cannot pin (US/Canada span six zones) stay
+// unmapped and the prompt falls back to server time with a caution.
+const DIAL_CODE_TIMEZONE: Array<[string, string]> = [
+  ['+423', 'Europe/Vaduz'],
+  ['+351', 'Europe/Lisbon'],
+  ['+353', 'Europe/Dublin'],
+  ['+55', 'America/Sao_Paulo'],
+  ['+91', 'Asia/Kolkata'],
+  ['+33', 'Europe/Paris'],
+  ['+43', 'Europe/Vienna'],
+  ['+49', 'Europe/Berlin'],
+  ['+39', 'Europe/Rome'],
+  ['+34', 'Europe/Madrid']
+]
+
+export function timezoneFor(toNumber: string): string | null {
+  return (
+    DIAL_CODE_TIMEZONE.find(([prefix]) => toNumber.startsWith(prefix))?.[1] ??
+    null
+  )
+}
 
 export function defaultLanguageFor(toNumber: string): string {
   return (
