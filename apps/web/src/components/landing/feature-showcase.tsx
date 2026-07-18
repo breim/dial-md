@@ -78,7 +78,7 @@ function CallRequestTile() {
         </div>
         <div className="mt-3 flex items-center gap-2 rounded-full bg-white px-3 py-2 ring-1 ring-slate-200">
           <span className="min-w-0 flex-1 truncate text-[11px] text-slate-600">
-            Book a table for 2, Saturday 9pm · +34 968 555 019 · es-ES
+            Book a table for 2, Saturday 9pm, name Henrique · +34 968 555 019
           </span>
           <span className="bg-brand-600 ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-full text-white">
             <Send className="h-3.5 w-3.5" />
@@ -164,10 +164,10 @@ function LiveAnswerTile() {
             action="Answer"
             primary
           />
-          <AnswerRow text="“9:30 works, name is Henrique”" action="Sent ✓" />
+          <AnswerRow text="“9:30 works, confirmed”" action="Sent ✓" />
           <AnswerRow
-            text="Steer: accept the terrace if needed"
-            action="Steer"
+            text="Pre-authorized in context: terrace is fine"
+            action="Noted"
           />
         </div>
         <div className="mt-3 flex items-center gap-1.5 text-[11px]">
