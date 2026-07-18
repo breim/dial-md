@@ -4,12 +4,8 @@ import { Elysia, t } from 'elysia'
 
 import { config } from '@/config'
 import { CallService } from '@/modules/calls/service'
-
-const ANSWER_TIMEOUT_MS = 20_000
-
-const NO_ANSWER_FALLBACK =
-  'The supervisor did not reply in time. Use your best judgment strictly ' +
-  'within the stated objective; do not commit to anything beyond it.'
+import { askSupervisor } from '@/modules/calls/supervisor'
+import { normalizeAnalysis } from '@/providers/elevenlabs'
 
 // Header format: "t=<unix_ts>,v0=<hmac_sha256_hex of `${t}.${body}`>"
 function verifySignature(body: string, header: string | undefined) {
@@ -68,7 +64,7 @@ export const elevenLabsWebhookRoutes = new Elysia()
           providerCallId: conversationId,
           durationSecs: event.data?.metadata?.call_duration_secs ?? 0,
           transcript: event.data?.transcript,
-          outcome: event.data?.analysis
+          outcome: normalizeAnalysis(event.data?.analysis) ?? undefined
         })
       }
 
@@ -85,16 +81,7 @@ export const elevenLabsWebhookRoutes = new Elysia()
         return status(404, { error: 'No active call with this id' })
       }
 
-      const question = await CallService.emit(call.id, 'question', {
-        question: body.question
-      })
-      const answer = await CallService.awaitAnswer(
-        call.id,
-        question.seq,
-        ANSWER_TIMEOUT_MS
-      )
-
-      return { answer: answer ?? NO_ANSWER_FALLBACK }
+      return { answer: await askSupervisor(call.id, body.question) }
     },
     {
       body: t.Object({

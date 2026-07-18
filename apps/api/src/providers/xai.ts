@@ -1,4 +1,5 @@
 import type {
+  CallOutcome,
   ProviderCallStatus,
   ProviderCapabilities,
   StartCallInput,
@@ -10,13 +11,16 @@ import {
   bindCallSid,
   discardPendingCall,
   initXaiSessions,
+  inputForSid,
   registerPendingCall,
   transcriptForSid
 } from '@/providers/xai-session'
+import { summarizeCall } from '@/providers/xai-summary'
 
 export interface XaiConfig {
   apiKey: string
   sipNumber: string
+  summaryModel: string
   sipUsername?: string
   sipPassword?: string
   twilio: {
@@ -29,6 +33,10 @@ export interface XaiConfig {
 const TWILIO_API_URL = 'https://api.twilio.com/2010-04-01/Accounts'
 
 const FAILED_TWILIO_STATUSES = ['busy', 'failed', 'no-answer', 'canceled']
+
+// Long enough for settlement to consume the cached summary across reconcile
+// polls; afterwards the entry would only leak.
+const SUMMARY_RETENTION_MS = 10 * 60_000
 
 export function mapTwilioStatus(
   status: string,
@@ -86,6 +94,9 @@ export class XaiProvider implements VoiceCallProvider {
       ],
       supportedRegions: configuredRegions(config.twilio.fromNumbers),
       steering: false,
+      // The xAI realtime SIP API only receives DTMF; sending digits needs
+      // the Twilio conference re-architecture (planned separately).
+      dtmf: false,
       costPerMinuteUsd: 0.06
     }
     initXaiSessions(config.apiKey)
@@ -160,10 +171,49 @@ export class XaiProvider implements VoiceCallProvider {
       duration?: string | null
     }
 
-    return mapTwilioStatus(
+    const status = mapTwilioStatus(
       data.status ?? '',
       data.duration ? Number(data.duration) : undefined,
       transcriptForSid(providerCallId) ?? undefined
     )
+
+    if (status.state === 'done') {
+      status.outcome = (await this.summarize(providerCallId)) ?? undefined
+    }
+
+    return status
+  }
+
+  private readonly summaries = new Map<string, Promise<CallOutcome | null>>()
+
+  // The cached promise dedupes concurrent reconcile polls so the summary
+  // model is billed once per call.
+  private summarize(providerCallId: string): Promise<CallOutcome | null> {
+    const input = inputForSid(providerCallId)
+    const transcript = transcriptForSid(providerCallId)
+
+    if (!input || !transcript?.length) {
+      return Promise.resolve(null)
+    }
+
+    let pending = this.summaries.get(providerCallId)
+
+    if (!pending) {
+      pending = summarizeCall(
+        {
+          objective: input.objective,
+          context: input.context,
+          transcript
+        },
+        { apiKey: this.config.apiKey, model: this.config.summaryModel }
+      )
+      this.summaries.set(providerCallId, pending)
+      setTimeout(
+        () => this.summaries.delete(providerCallId),
+        SUMMARY_RETENTION_MS
+      )
+    }
+
+    return pending
   }
 }

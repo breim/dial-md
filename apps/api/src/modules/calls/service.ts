@@ -160,13 +160,17 @@ export abstract class CallService {
     const minutesCharged = Math.max(1, Math.ceil(input.durationSecs / 60))
 
     return db.transaction(async tx => {
+      // Conditional spreads: an absent field must not erase a transcript or
+      // outcome already persisted while the call was live.
       const [settled] = await tx
         .update(calls)
         .set({
           status: 'completed',
           minutesCharged,
-          transcript: input.transcript ?? null,
-          outcome: input.outcome ?? null,
+          ...(input.transcript !== undefined && {
+            transcript: input.transcript
+          }),
+          ...(input.outcome !== undefined && { outcome: input.outcome }),
           endedAt: new Date()
         })
         .where(

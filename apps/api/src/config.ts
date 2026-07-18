@@ -53,6 +53,7 @@ export const config = {
     sipNumber: process.env.XAI_SIP_NUMBER,
     webhookSecret: process.env.XAI_WEBHOOK_SECRET,
     sipUsername: process.env.XAI_SIP_USERNAME,
-    sipPassword: process.env.XAI_SIP_PASSWORD
+    sipPassword: process.env.XAI_SIP_PASSWORD,
+    summaryModel: process.env.XAI_SUMMARY_MODEL || 'grok-4-fast-non-reasoning'
   }
 }

@@ -27,6 +27,7 @@ export function registerProviders() {
       new XaiProvider({
         apiKey: xai.apiKey,
         sipNumber: xai.sipNumber,
+        summaryModel: xai.summaryModel,
         sipUsername: xai.sipUsername,
         sipPassword: xai.sipPassword,
         twilio: { accountSid, authToken, fromNumbers }

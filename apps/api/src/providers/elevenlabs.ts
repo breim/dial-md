@@ -1,5 +1,6 @@
 import { buildFirstMessage, buildSystemPrompt } from '@/modules/calls/prompt'
 import type {
+  CallOutcome,
   ProviderCallStatus,
   ProviderCapabilities,
   StartCallInput,
@@ -25,6 +26,29 @@ const STATE_BY_STATUS: Record<string, ProviderCallStatus['state']> = {
   processing: 'processing'
 }
 
+// The analysis blob is produced by the dashboard agent's evaluation config,
+// outside this repo; only the two stable fields are trusted here.
+export function normalizeAnalysis(analysis: unknown): CallOutcome | null {
+  if (!analysis || typeof analysis !== 'object') {
+    return null
+  }
+
+  const data = analysis as {
+    call_successful?: unknown
+    transcript_summary?: unknown
+  }
+
+  return {
+    objective_met: data.call_successful === 'success',
+    summary:
+      typeof data.transcript_summary === 'string'
+        ? data.transcript_summary
+        : '',
+    details: '',
+    follow_ups: []
+  }
+}
+
 export class ElevenLabsProvider implements VoiceCallProvider {
   readonly id = 'elevenlabs'
 
@@ -37,6 +61,10 @@ export class ElevenLabsProvider implements VoiceCallProvider {
       languages: ['pt-BR', 'pt', 'en', 'es'],
       supportedRegions: configuredRegions(config.phoneNumberIds),
       steering: false,
+      // Requires the dashboard agent's keypad touch-tone system tool
+      // (play_keypad_touch_tone) to be enabled — configured outside this
+      // repo, in the ElevenLabs dashboard.
+      dtmf: true,
       costPerMinuteUsd: 0.1
     }
   }
@@ -121,7 +149,7 @@ export class ElevenLabsProvider implements VoiceCallProvider {
       answered: typeof data.metadata?.accepted_time_unix_secs === 'number',
       durationSecs: data.metadata?.call_duration_secs,
       transcript: data.transcript,
-      outcome: data.analysis
+      outcome: normalizeAnalysis(data.analysis) ?? undefined
     }
   }
 }
