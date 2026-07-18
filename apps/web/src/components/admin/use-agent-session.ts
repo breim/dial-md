@@ -49,6 +49,7 @@ interface Setters {
   setTranscript: (fn: (prev: Turn[]) => Turn[]) => void
   setEndRequested: (v: boolean) => void
   setError: (v: string | null) => void
+  setQuestion: (v: string | null) => void
 }
 
 function initialRefs(): Refs {
@@ -214,8 +215,11 @@ function handleServerMessage(refs: Refs, setters: Setters, raw: string) {
     })
   } else if (msg.type === 'end_call') {
     setters.setEndRequested(true)
+  } else if (msg.type === 'question') {
+    setters.setQuestion(String(msg.text ?? ''))
   } else if (msg.type === 'ended') {
     setters.setPhase('ended')
+    setters.setQuestion(null)
   } else if (msg.type === 'error') {
     setters.setError(String(msg.message))
   }
@@ -225,6 +229,7 @@ async function startSession(refs: Refs, setters: Setters, form: StartForm) {
   setters.setError(null)
   setters.setTranscript(() => [])
   setters.setEndRequested(false)
+  setters.setQuestion(null)
   setters.setPhase('connecting')
 
   try {
@@ -263,6 +268,7 @@ export function useAgentSession() {
   const [transcript, setTranscript] = useState<Turn[]>([])
   const [endRequested, setEndRequested] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [question, setQuestion] = useState<string | null>(null)
   const [muted, setMutedState] = useState(false)
   const refs = useRef<Refs>(initialRefs())
 
@@ -270,7 +276,8 @@ export function useAgentSession() {
     setPhase,
     setTranscript,
     setEndRequested,
-    setError
+    setError,
+    setQuestion
   }
 
   useEffect(() => () => cleanup(refs.current), [])
@@ -280,8 +287,13 @@ export function useAgentSession() {
     transcript,
     endRequested,
     error,
+    question,
     muted,
     start: (form: StartForm) => startSession(refs.current, setters, form),
+    answer: (text: string) => {
+      refs.current.ws?.send(JSON.stringify({ type: 'answer', text }))
+      setQuestion(null)
+    },
     hangup: () => {
       refs.current.ws?.send(JSON.stringify({ type: 'hangup' }))
       setPhase('ended')
@@ -292,6 +304,7 @@ export function useAgentSession() {
       setEndRequested(false)
       setMutedState(false)
       setError(null)
+      setQuestion(null)
     },
     setMuted: (value: boolean) => {
       refs.current.muted = value

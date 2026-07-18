@@ -141,6 +141,44 @@ function Controls({ session, form }: { session: Session; form: StartForm }) {
   )
 }
 
+function QuestionCard({ session }: { session: Session }) {
+  const [answer, setAnswer] = useState('')
+
+  if (!session.question) {
+    return null
+  }
+
+  const send = () => {
+    if (answer.trim()) {
+      session.answer(answer.trim())
+      setAnswer('')
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Agent asks the supervisor</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-slate-700">{session.question}</p>
+        <div className="flex gap-3">
+          <input
+            className={fieldClass}
+            value={answer}
+            onChange={e => setAnswer(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && send()}
+            placeholder="Answer as the supervisor — you have ~20s"
+          />
+          <Button onClick={send} disabled={!answer.trim()}>
+            Answer
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 function TranscriptCard({ turns }: { turns: Session['transcript'] }) {
   if (turns.length === 0) {
     return null
@@ -216,6 +254,8 @@ export default function AgentTestConsole() {
           )}
         </CardContent>
       </Card>
+
+      <QuestionCard session={session} />
 
       <TranscriptCard turns={session.transcript} />
     </div>
