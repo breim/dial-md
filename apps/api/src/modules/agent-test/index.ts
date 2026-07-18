@@ -3,6 +3,10 @@ import { Elysia } from 'elysia'
 import { config } from '@/config'
 import type { StartCallInput } from '@/modules/calls/provider'
 import {
+  ANSWER_TIMEOUT_MS,
+  NO_ANSWER_FALLBACK
+} from '@/modules/calls/supervisor'
+import {
   buildSessionSetup,
   createSessionHooks,
   handleRealtimeMessage,
@@ -26,6 +30,7 @@ interface Session {
   xai: WebSocket
   hooks: ReturnType<typeof createSessionHooks>
   capTimer: ReturnType<typeof setTimeout>
+  pendingQuestion?: { resolve(answer: string): void }
 }
 
 const sessions = new Map<string, Session>()
@@ -162,7 +167,9 @@ function startXaiSession(ws: WsLike, apiKey: string, start: StartMessage) {
       `agent-test ${ws.id} +${((Date.now() - startedAt) / 1000).toFixed(1)}s ${message}`
     )
 
-  const hooks = createSessionHooks(xai, () => onHangup(ws, 'end_call'), log)
+  const hooks = createSessionHooks(xai, () => onHangup(ws, 'end_call'), log, {
+    resolveSupervisor: question => awaitOperatorAnswer(ws, question)
+  })
   const transcript: { role: 'user' | 'agent'; message: string }[] = []
 
   const capTimer = setTimeout(() => {
@@ -190,6 +197,44 @@ function startXaiSession(ws: WsLike, apiKey: string, start: StartMessage) {
   xai.addEventListener('error', () =>
     ws.send(JSON.stringify({ type: 'error', message: 'xAI connection error' }))
   )
+}
+
+// The browser operator plays supervisor: the question lands in the console
+// UI and the typed reply resolves the model's pending function call.
+function awaitOperatorAnswer(ws: WsLike, question: string): Promise<string> {
+  return new Promise(resolve => {
+    const session = sessions.get(ws.id)
+
+    if (!session) {
+      resolve(NO_ANSWER_FALLBACK)
+
+      return
+    }
+
+    ws.send(JSON.stringify({ type: 'question', text: question }))
+
+    const timer = setTimeout(() => {
+      session.pendingQuestion = undefined
+      resolve(NO_ANSWER_FALLBACK)
+    }, ANSWER_TIMEOUT_MS)
+
+    session.pendingQuestion = {
+      resolve: answer => {
+        clearTimeout(timer)
+        session.pendingQuestion = undefined
+        resolve(answer)
+      }
+    }
+  })
+}
+
+function handleAnswer(ws: WsLike, msg: Record<string, unknown>) {
+  const answer = typeof msg.text === 'string' ? msg.text.trim() : ''
+  const pending = sessions.get(ws.id)?.pendingQuestion
+
+  if (pending && answer) {
+    pending.resolve(answer)
+  }
 }
 
 function handleStart(ws: WsLike, msg: Record<string, unknown>) {
@@ -257,6 +302,8 @@ export const agentTestRoutes = new Elysia({ prefix: '/api/v1' }).ws(
         handleStart(ws, msg)
       } else if (msg.type === 'audio') {
         handleAudio(ws, msg)
+      } else if (msg.type === 'answer') {
+        handleAnswer(ws, msg)
       } else if (msg.type === 'hangup') {
         teardown(ws.id)
         ws.send(JSON.stringify({ type: 'ended', reason: 'hangup' }))
@@ -283,6 +330,7 @@ function teardown(id: string) {
 
   sessions.delete(id)
   clearTimeout(session.capTimer)
+  session.pendingQuestion?.resolve(NO_ANSWER_FALLBACK)
   session.hooks.dispose()
 
   try {
