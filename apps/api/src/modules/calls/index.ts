@@ -43,7 +43,8 @@ const createCallBody = t.Object({
   objective: t.String({ minLength: 1, maxLength: 1000 }),
   context: t.Optional(t.String({ maxLength: 2000 })),
   language: t.Optional(t.String({ minLength: 2, maxLength: 10 })),
-  max_duration_minutes: t.Optional(t.Number({ minimum: 1, maximum: 30 }))
+  max_duration_minutes: t.Optional(t.Number({ minimum: 1, maximum: 30 })),
+  expects_keypad: t.Optional(t.Boolean())
 })
 
 export const callRoutes = new Elysia({ prefix: '/api/v1' })
@@ -78,7 +79,8 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
           objective: body.objective,
           context: body.context,
           language: body.language ?? defaultLanguageFor(body.to_number),
-          maxDurationMinutes: body.max_duration_minutes ?? 5
+          maxDurationMinutes: body.max_duration_minutes ?? 5,
+          expectsKeypad: body.expects_keypad
         })
 
         return status(201, {

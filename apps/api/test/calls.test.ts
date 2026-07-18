@@ -25,6 +25,7 @@ providerRegistry.register({
     languages: ['pt-BR', 'en', 'es', 'de'],
     supportedRegions: ['us', 'eu', 'br', 'in'],
     steering: true,
+    dtmf: false,
     costPerMinuteUsd: 0.01
   },
   startCall: input =>
@@ -98,10 +99,23 @@ const settleViaWebhook = (providerCallId: string, durationSecs: number) =>
     data: {
       conversation_id: providerCallId,
       transcript: [{ role: 'agent', message: 'done' }],
-      analysis: { call_successful: true },
+      analysis: {
+        call_successful: 'success',
+        transcript_summary: 'message delivered'
+      },
       metadata: { call_duration_secs: durationSecs }
     }
   })
+
+describe('POST /api/v1/calls keypad routing', () => {
+  it('returns 503 when expects_keypad finds no dtmf-capable provider', async () => {
+    const agent = await setupAgent('KeypadBot')
+    const res = await createCall(agent.api_key, { expects_keypad: true })
+
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toContain('keypad')
+  })
+})
 
 describe('POST /api/v1/calls', () => {
   it('returns 402 when the balance cannot cover the hold', async () => {
@@ -273,8 +287,39 @@ describe('settlement via provider webhook', () => {
     expect(settled.status).toBe('completed')
     expect(settled.minutes_charged).toBe(3)
     expect(settled.cost_usd).toBe(0.84)
-    expect(settled.outcome).toEqual({ call_successful: true })
+    expect(settled.outcome).toEqual({
+      objective_met: true,
+      summary: 'message delivered',
+      details: '',
+      follow_ups: []
+    })
     expect(await Ledger.balance(agent.account_id)).toBe(1416)
+  })
+
+  it('keeps a transcript persisted during the call when settlement carries none', async () => {
+    const agent = await setupAgent('NoClobberBot')
+    const call = await (await createCall(agent.api_key)).json()
+    const liveTranscript = [{ role: 'agent', message: 'gravado ao vivo' }]
+
+    await db
+      .update(calls)
+      .set({ transcript: liveTranscript })
+      .where(eq(calls.id, call.call_id))
+
+    await CallService.settle({
+      providerCallId: `mock_${call.call_id}`,
+      durationSecs: 45
+    })
+
+    const settled = await (
+      await get(`/api/v1/calls/${call.call_id}`, {
+        authorization: `Bearer ${agent.api_key}`
+      })
+    ).json()
+
+    expect(settled.status).toBe('completed')
+    expect(settled.transcript).toEqual(liveTranscript)
+    expect(settled.outcome).toBeNull()
   })
 
   it('is idempotent on webhook retries', async () => {
@@ -299,7 +344,12 @@ describe('reconciliation via provider status polling', () => {
       answered: true,
       durationSecs: 25,
       transcript: [{ role: 'agent', message: 'recado entregue' }],
-      outcome: { call_successful: true }
+      outcome: {
+        objective_met: true,
+        summary: 'recado entregue',
+        details: '',
+        follow_ups: []
+      }
     }
 
     const settled = await (

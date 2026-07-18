@@ -15,7 +15,9 @@ import { Ledger } from '@/modules/credits/ledger'
 export type Call = typeof calls.$inferSelect
 export type CallEvent = typeof callEvents.$inferSelect
 
-export type CreateCallInput = Omit<StartCallInput, 'callId'>
+export type CreateCallInput = Omit<StartCallInput, 'callId'> & {
+  expectsKeypad?: boolean
+}
 
 export class InsufficientCreditsError extends Error {}
 
@@ -43,12 +45,19 @@ const usdCents = (minutes: number, region: Region) =>
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
 export abstract class CallService {
-  static async create(account: Account, input: CreateCallInput): Promise<Call> {
-    const provider = providerRegistry.pick(input.language, input.region)
+  static async create(
+    account: Account,
+    { expectsKeypad, ...input }: CreateCallInput
+  ): Promise<Call> {
+    const provider = providerRegistry.pick(input.language, input.region, {
+      dtmf: expectsKeypad
+    })
 
     if (!provider) {
       throw new NoProviderError(
-        `No voice provider available for ${input.language} calls to this destination`
+        expectsKeypad
+          ? `No keypad-capable voice provider available for ${input.language} calls to this destination — keypad menus are currently supported in pt, en and es`
+          : `No voice provider available for ${input.language} calls to this destination`
       )
     }
 
