@@ -15,7 +15,7 @@ export interface Account {
   email: string | null
   emailVerifiedAt: Date | null
   stripeCustomerId: string | null
-  status: 'pending_claim' | 'active'
+  status: 'pending_claim' | 'active' | 'suspended'
   createdAt: Date
 }
 
@@ -152,6 +152,15 @@ export abstract class AccountService {
     await db
       .update(accounts)
       .set({ status: 'active' })
+      .where(eq(accounts.id, id))
+  }
+
+  // Set on a chargeback: the payment behind this account's credit was
+  // reversed, so it stops placing calls until a human looks at it.
+  static async suspend(id: string) {
+    await db
+      .update(accounts)
+      .set({ status: 'suspended' })
       .where(eq(accounts.id, id))
   }
 }

@@ -18,6 +18,13 @@ export const auth = new Elysia({ name: 'auth' }).macro({
         return status(401, { error: 'Invalid api_key' })
       }
 
+      if (account.status === 'suspended') {
+        return status(403, {
+          error:
+            'This account is suspended because a payment was reversed. Contact support.'
+        })
+      }
+
       return { account }
     }
   }

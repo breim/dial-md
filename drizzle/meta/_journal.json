@@ -71,6 +71,13 @@
       "when": 1784488505106,
       "tag": "0009_acoustic_green_goblin",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1784489068421,
+      "tag": "0010_magical_ghost_rider",
+      "breakpoints": true
     }
   ]
 }

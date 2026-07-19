@@ -14,14 +14,19 @@ import type { VerificationPurpose } from '@/modules/verification/service'
 
 export const accountStatus = pgEnum('account_status', [
   'pending_claim',
-  'active'
+  'active',
+  'suspended'
 ])
 
+// 'clawback' reverses a topup whose payment was refunded or disputed. The
+// balance sum treats every type outside topup/release as negative, so it needs
+// no change to account for it.
 export const ledgerEntryType = pgEnum('ledger_entry_type', [
   'topup',
   'hold',
   'release',
-  'debit'
+  'debit',
+  'clawback'
 ])
 
 export const accounts = pgTable('account', {
@@ -159,6 +164,9 @@ export const ledgerEntries = pgTable(
     type: ledgerEntryType('type').notNull(),
     amountUsdCents: integer('amount_usd_cents').notNull(),
     stripeSessionId: text('stripe_session_id').unique(),
+    // Idempotency key for reversals: stripe_session_id is already taken by the
+    // topup row a clawback reverses, so it cannot serve both.
+    stripeEventId: text('stripe_event_id').unique(),
     callId: text('call_id'),
     createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
       .notNull()

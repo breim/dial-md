@@ -4,7 +4,7 @@ import type { Executor } from '@/db/client'
 import { db } from '@/db/client'
 import { ledgerEntries } from '@/db/schema'
 
-export type EntryType = 'topup' | 'hold' | 'release' | 'debit'
+export type EntryType = 'topup' | 'hold' | 'release' | 'debit' | 'clawback'
 
 interface AddOptions {
   callId?: string
@@ -29,6 +29,47 @@ export abstract class Ledger {
       .returning({ id: ledgerEntries.id })
 
     return inserted.length > 0
+  }
+
+  /**
+   * Reverses credit for a refunded or disputed payment. Idempotent on the
+   * Stripe event id, so redelivery is a no-op. The balance is allowed to go
+   * negative: credit already spent on a reversed payment is a real debt, and
+   * hiding it behind a floor would silently forgive it.
+   * @returns the reversed amount, or 0 if the event was already processed.
+   */
+  static async clawback(
+    accountId: string,
+    amountUsdCents: number,
+    stripeEventId: string
+  ): Promise<number> {
+    if (amountUsdCents <= 0) {
+      return 0
+    }
+
+    const inserted = await db
+      .insert(ledgerEntries)
+      .values({
+        accountId,
+        type: 'clawback',
+        amountUsdCents,
+        stripeEventId
+      })
+      .onConflictDoNothing({ target: ledgerEntries.stripeEventId })
+      .returning({ id: ledgerEntries.id })
+
+    return inserted.length > 0 ? amountUsdCents : 0
+  }
+
+  /** Total credited by a single Stripe Checkout session, 0 if never credited. */
+  static async topupAmountForSession(stripeSessionId: string): Promise<number> {
+    const [row] = await db
+      .select({ amountUsdCents: ledgerEntries.amountUsdCents })
+      .from(ledgerEntries)
+      .where(eq(ledgerEntries.stripeSessionId, stripeSessionId))
+      .limit(1)
+
+    return row?.amountUsdCents ?? 0
   }
 
   static async add(
