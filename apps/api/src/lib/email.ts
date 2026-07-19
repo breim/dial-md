@@ -12,8 +12,16 @@ export async function sendEmail(message: EmailMessage): Promise<boolean> {
   const { apiKey, from } = config.resend
 
   if (!apiKey || !from) {
-    if (process.env.NODE_ENV !== 'test') {
+    // message.text carries the plaintext verification code, so it is printed
+    // only in development, where logging it is the documented way to read it.
+    // Anywhere else an unconfigured transport must not leave live codes in
+    // the logs next to the address they unlock.
+    if (process.env.NODE_ENV === 'development') {
       console.warn('email transport not configured, skipping send:', message)
+    } else if (process.env.NODE_ENV !== 'test') {
+      console.warn(
+        `email transport not configured, dropped "${message.subject.replace(/\d/g, '*')}" to ${message.to}`
+      )
     }
 
     return false
