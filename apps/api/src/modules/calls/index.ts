@@ -3,6 +3,11 @@ import { Elysia, t } from 'elysia'
 import { config } from '@/config'
 import { CallLimitError } from '@/modules/calls/limits'
 import {
+  ObjectiveRejectedError,
+  ScreenUnavailableError,
+  screenObjective
+} from '@/modules/calls/screen'
+import {
   BLOCKED_PREFIXES,
   defaultLanguageFor,
   resolveRegion
@@ -74,6 +79,8 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
       }
 
       try {
+        await screenObjective(body.objective, body.context)
+
         const call = await CallService.create(account, {
           toNumber: body.to_number,
           region,
@@ -92,6 +99,14 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
             '"question" event appears, reply via POST /api/v1/calls/{call_id}/answers.'
         })
       } catch (error) {
+        if (error instanceof ObjectiveRejectedError) {
+          return status(422, { error: error.message })
+        }
+
+        if (error instanceof ScreenUnavailableError) {
+          return status(503, { error: error.message })
+        }
+
         if (error instanceof CallLimitError) {
           set.headers['retry-after'] = String(error.retryAfterSeconds)
 

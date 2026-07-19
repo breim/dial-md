@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 
 process.env.BASE_URL = 'http://test.local'
 delete process.env.STRIPE_SECRET_KEY
+delete process.env.XAI_API_KEY
 delete process.env.ELEVENLABS_API_KEY
 
 const { app } = await import('@/app')

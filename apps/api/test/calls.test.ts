@@ -4,6 +4,7 @@ import type { ProviderCallStatus } from '@/modules/calls/provider'
 
 process.env.BASE_URL = 'http://test.local'
 delete process.env.STRIPE_SECRET_KEY
+delete process.env.XAI_API_KEY
 delete process.env.ELEVENLABS_API_KEY
 delete process.env.ELEVENLABS_WEBHOOK_SECRET
 

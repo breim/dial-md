@@ -49,7 +49,11 @@ export const config = {
     }
   },
   xai: {
-    apiKey: process.env.XAI_API_KEY,
+    // Getter for the same reason as killSwitch: it gates objective screening,
+    // and tests toggle it per case rather than per module load.
+    get apiKey() {
+      return process.env.XAI_API_KEY
+    },
     sipNumber: process.env.XAI_SIP_NUMBER,
     webhookSecret: process.env.XAI_WEBHOOK_SECRET,
     sipUsername: process.env.XAI_SIP_USERNAME,
