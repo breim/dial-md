@@ -299,9 +299,22 @@ Errors:
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | `402` | Insufficient credits | Top up first (step 4) |
+| `403` | Account suspended after a reversed payment | Contact support; calls stay blocked until it is lifted |
 | `422` | Invalid, masked, blocked, or unsupported-destination number | Read the error message — you may need the real unmasked number, or the country is not supported |
+| `422` | Objective asks the agent to pose as a human | Rewrite the objective (see below) |
+| `429` | A per-account limit was hit | Wait `retry_after_seconds`, also sent as the `retry-after` header |
 | `502` | Provider failed to start the call | Retry later |
-| `503` | No voice provider available | Retry later |
+| `503` | No voice provider available, or objective screening is down | Retry later |
+
+Per-account limits: **3 calls at once**, **10 per day to the same number**,
+and **30 per hour**. The `429` body names which one you hit.
+
+The objective is screened before the call is placed. It may ask for anything
+a person could reasonably ask for on a phone call — including blunt,
+repetitive or commercial calls — but it cannot instruct the agent to deny
+being an AI, to claim to be human, or to impersonate a named person or a
+company's staff. The agent always identifies itself as an AI in its first
+sentence, and nothing in `objective` or `context` can change that.
 
 ## 6. Track the call and help mid-call
 
