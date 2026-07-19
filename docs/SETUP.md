@@ -93,30 +93,31 @@ bun run db:generate
 
 All configuration lives in `.env` (see `.env.example` for the template).
 
-| Variable                                    | Required for     | Notes                                                              |
-| ------------------------------------------- | ---------------- | ------------------------------------------------------------------ |
-| `PORT`                                      | server           | Default `3000`.                                                    |
-| `BASE_URL`                                  | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.    |
-| `WEB_URL`                                   | links            | Web app origin for claim links and Stripe return pages.            |
-| `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/dial_development`.               |
-| `DATABASE_HOST`                             | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket. |
-| `STRIPE_SECRET_KEY`                         | payments         | Use a restricted key (`rk_…`) in production.                       |
-| `STRIPE_WEBHOOK_SECRET`                     | payments         | `whsec_…` from the CLI or dashboard webhook config.                |
-| `STRIPE_PRICE_STARTER/…`                    | optional         | Dashboard Price IDs; falls back to inline `price_data`.            |
-| `RESEND_API_KEY`                            | emails           | Resend API key; unset = codes are logged to the console (dev).     |
-| `EMAIL_FROM`                                | emails           | Verified sender, e.g. `Dial.md <no-reply@dial.md>`.                |
-| `ELEVENLABS_API_KEY`                        | calls            | Agents-scoped API key.                                             |
-| `ELEVENLABS_AGENT_ID`                       | calls            | `agent_…` of the agent you created.                                |
-| `ELEVENLABS_PHONE_NUMBER_ID`                | calls            | Fallback `phnum_…` (internal ID, **not** the `+1…` number).        |
-| `ELEVENLABS_PHONE_NUMBER_ID_US/_EU/_BR/_IN` | calls            | Per-region caller IDs (`phnum_…`); fall back to the one above.     |
-| `ELEVENLABS_WEBHOOK_SECRET`                 | call settlement  | Signing secret of the post-call webhook.                           |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`  | x.ai provider    | Twilio API credentials used to originate x.ai calls.               |
-| `TWILIO_FROM_NUMBER`                        | x.ai provider    | Generic caller ID (E.164); region-specific numbers below override. |
-| `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN`         | x.ai provider    | Per-region caller IDs (E.164); fall back to the one above.         |
-| `XAI_API_KEY`                               | x.ai provider    | Grok Voice API key.                                                |
-| `XAI_SIP_NUMBER`                            | x.ai provider    | Number registered at xAI as `byo_trunk` (see section 11).          |
-| `XAI_WEBHOOK_SECRET`                        | x.ai provider    | `dispatch_signing_secret` from the xAI number registration.        |
-| `XAI_SIP_USERNAME/_PASSWORD`                | optional         | Only if xAI enforces the `sip_auth` returned at registration.      |
+| Variable                                    | Required for     | Notes                                                                                    |
+| ------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------- |
+| `PORT`                                      | server           | Default `3000`.                                                                          |
+| `BASE_URL`                                  | links & webhooks | Public URL in production; the tunnel URL when testing webhooks.                          |
+| `WEB_URL`                                   | links            | Web app origin for claim links and Stripe return pages.                                  |
+| `DATABASE_URL`                              | always           | `postgresql://user@localhost:5432/dial_development`.                                     |
+| `DATABASE_HOST`                             | local (optional) | Overrides the URL host. Set to `/tmp` for the Postgres.app socket.                       |
+| `STRIPE_SECRET_KEY`                         | payments         | Use a restricted key (`rk_…`) in production.                                             |
+| `STRIPE_WEBHOOK_SECRET`                     | payments         | `whsec_…` from the CLI or dashboard webhook config.                                      |
+| `STRIPE_PRICE_STARTER/…`                    | optional         | Dashboard Price IDs; falls back to inline `price_data`.                                  |
+| `RESEND_API_KEY`                            | emails           | Resend API key; unset = codes are logged to the console (dev).                           |
+| `EMAIL_FROM`                                | emails           | Verified sender, e.g. `Dial.md <no-reply@dial.md>`.                                      |
+| `ELEVENLABS_API_KEY`                        | calls            | Agents-scoped API key.                                                                   |
+| `ELEVENLABS_AGENT_ID`                       | calls            | `agent_…` of the agent you created.                                                      |
+| `ELEVENLABS_PHONE_NUMBER_ID`                | calls            | Fallback `phnum_…` (internal ID, **not** the `+1…` number).                              |
+| `ELEVENLABS_PHONE_NUMBER_ID_US/_EU/_BR/_IN` | calls            | Per-region caller IDs (`phnum_…`); fall back to the one above.                           |
+| `ELEVENLABS_WEBHOOK_SECRET`                 | call settlement  | Signing secret of the post-call webhook.                                                 |
+| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`  | x.ai provider    | Twilio API credentials used to originate x.ai calls.                                     |
+| `TWILIO_FROM_NUMBER`                        | x.ai provider    | Generic caller ID (E.164); region-specific numbers below override.                       |
+| `TWILIO_FROM_NUMBER_US/_EU/_BR/_IN`         | x.ai provider    | Per-region caller IDs (E.164); fall back to the one above.                               |
+| `XAI_API_KEY`                               | x.ai provider    | Grok Voice API key.                                                                      |
+| `XAI_SIP_NUMBER`                            | x.ai provider    | Number registered at xAI as `byo_trunk` (see section 11).                                |
+| `XAI_WEBHOOK_SECRET`                        | x.ai provider    | `dispatch_signing_secret` from the xAI number registration.                              |
+| `XAI_SIP_USERNAME/_PASSWORD`                | optional         | Only if xAI enforces the `sip_auth` returned at registration.                            |
+| `XAI_SUMMARY_MODEL`                         | optional         | Chat model grading calls and screening objectives. Default: `grok-4-fast-non-reasoning`. |
 
 Calls stay `503` until at least one provider is fully configured for the
 destination region (ElevenLabs: API key + agent + a phone-number ID; x.ai:

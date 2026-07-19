@@ -258,7 +258,7 @@ curl -X POST $BASE/api/v1/calls \
 | `context` | no | Extra facts the voice agent may need, max 2000 chars |
 | `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Austria→`de-AT`, Liechtenstein→`de-LI`, Italy→`it-IT`, Spain→`es-ES`, Ireland→`en-IE`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
 | `max_duration_minutes` | no | 1–30, default 5 |
-| `expects_keypad` | no | Set `true` when the destination answers with a keypad menu ("press 2 for…"). Routes to a provider that can press digits — currently `pt`, `en` and `es` only, at that provider's rate. `503` means no keypad-capable provider covers this language/destination |
+| `expects_keypad` | no | Set `true` when the destination answers with a keypad menu ("press 2 for…"). Routes to a provider that can press digits — currently `pt`, `en` and `es` only; the per-minute rate is unchanged. `503` means no keypad-capable provider covers this language/destination |
 
 Voice-driven phone menus ("say 'reservations' to…") are handled everywhere:
 the agent listens to the options and speaks the right one. Keypad-only menus
