@@ -16,6 +16,7 @@ const { CallService, reconcileLastCheck } =
 const { db } = await import('@/db/client')
 const { calls } = await import('@/db/schema')
 const { eq } = await import('drizzle-orm')
+const { createTranscriptPersister } = await import('@/providers/xai-session')
 
 let mockStatus: ProviderCallStatus | null = null
 
@@ -344,6 +345,36 @@ describe('settlement via provider webhook', () => {
     await settleViaWebhook(providerCallId, 60)
 
     expect(await Ledger.balance(agent.account_id)).toBe(1472)
+  })
+})
+
+describe('live transcript persistence', () => {
+  it('persists the live transcript until the call is scrubbed, then never again', async () => {
+    const agent = await setupAgent('ScrubRaceBot')
+    const call = await (await createCall(agent.api_key)).json()
+    const transcript = [{ role: 'agent' as const, message: 'ao vivo' }]
+    const persist = createTranscriptPersister(call.call_id, transcript)
+
+    await persist()
+
+    const [live] = await db
+      .select()
+      .from(calls)
+      .where(eq(calls.id, call.call_id))
+
+    expect(live.transcript).toEqual(transcript)
+
+    await CallService.scrub(call.call_id)
+    transcript.push({ role: 'agent', message: 'chegou atrasado' })
+
+    await persist()
+
+    const [scrubbed] = await db
+      .select()
+      .from(calls)
+      .where(eq(calls.id, call.call_id))
+
+    expect(scrubbed.transcript).toBeNull()
   })
 })
 

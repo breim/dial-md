@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 
 import { db } from '@/db/client'
 import { calls } from '@/db/schema'
@@ -573,28 +573,34 @@ export function createSessionHooks(
 // pace, so at most one write waits while another is in flight. Callers gate on
 // handleRealtimeMessage reporting a change — a revised last entry leaves the
 // length untouched, so length cannot detect one.
-function createTranscriptPersister(
+export function createTranscriptPersister(
   callId: string,
   transcript: TranscriptEntry[]
 ) {
   let inFlight = false
   let queued = false
 
-  const write = () => {
+  const write = (): Promise<void> => {
     if (inFlight) {
       queued = true
 
-      return
+      return Promise.resolve()
     }
 
     inFlight = true
 
     const snapshot = [...transcript]
 
-    db.update(calls)
+    // scrubbedAt guard: a write still queued when the caller erases the call
+    // would otherwise resurrect the transcript GDPR deletion just removed.
+    return db
+      .update(calls)
       .set({ transcript: snapshot })
-      .where(eq(calls.id, callId))
-      .catch(() => {})
+      .where(and(eq(calls.id, callId), isNull(calls.scrubbedAt)))
+      .then(
+        () => {},
+        () => {}
+      )
       .finally(() => {
         inFlight = false
 
