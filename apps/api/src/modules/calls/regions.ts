@@ -110,10 +110,12 @@ const COUNTRY_DEFAULT_LANGUAGE: Array<[string, string]> = [
   ['+34', 'es-ES']
 ]
 
-// Rough but sufficient for greetings and resolving "today": one canonical
-// zone per dial code (São Paulo stands in for all of Brazil; India has a
-// single zone). Countries we cannot pin (US/Canada span six zones) stay
-// unmapped and the prompt falls back to server time with a caution.
+// Rough but sufficient for greetings and resolving "today": the mainland zone
+// stands in for the whole dial code. Offshore territories sharing it are off
+// by an hour (Canaries under +34, Azores under +351) and western Brazil by up
+// to two, which only matters within an hour of midnight. Dial codes with no
+// dominant zone (US/Canada span six) stay unmapped and the prompt falls back
+// to server time with a caution.
 const DIAL_CODE_TIMEZONE: Array<[string, string]> = [
   ['+423', 'Europe/Vaduz'],
   ['+351', 'Europe/Lisbon'],

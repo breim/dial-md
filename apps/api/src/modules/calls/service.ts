@@ -6,6 +6,7 @@ import type { Account } from '@/modules/accounts/service'
 import { assertWithinCallLimits } from '@/modules/calls/limits'
 import { gradeCall } from '@/modules/calls/outcome'
 import type {
+  CallOutcome,
   ProviderCallStatus,
   StartCallInput
 } from '@/modules/calls/provider'
@@ -29,7 +30,7 @@ interface SettleInput {
   providerCallId: string
   durationSecs: number
   transcript?: unknown
-  outcome?: unknown
+  outcome?: CallOutcome
 }
 
 const ANSWER_POLL_INTERVAL_MS = 1_000
