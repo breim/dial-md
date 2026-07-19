@@ -64,6 +64,13 @@
       "when": 1783920388780,
       "tag": "0008_odd_nightshade",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784488505106,
+      "tag": "0009_acoustic_green_goblin",
+      "breakpoints": true
     }
   ]
 }

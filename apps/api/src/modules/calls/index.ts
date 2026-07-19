@@ -1,6 +1,7 @@
 import { Elysia, t } from 'elysia'
 
 import { config } from '@/config'
+import { CallLimitError } from '@/modules/calls/limits'
 import {
   BLOCKED_PREFIXES,
   defaultLanguageFor,
@@ -51,7 +52,7 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
   .use(auth)
   .post(
     '/calls',
-    async ({ account, body, status }) => {
+    async ({ account, body, status, set }) => {
       if (config.killSwitch) {
         return status(503, {
           error:
@@ -91,6 +92,15 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
             '"question" event appears, reply via POST /api/v1/calls/{call_id}/answers.'
         })
       } catch (error) {
+        if (error instanceof CallLimitError) {
+          set.headers['retry-after'] = String(error.retryAfterSeconds)
+
+          return status(429, {
+            error: error.message,
+            retry_after_seconds: error.retryAfterSeconds
+          })
+        }
+
         if (error instanceof InsufficientCreditsError) {
           return status(402, {
             error: error.message,

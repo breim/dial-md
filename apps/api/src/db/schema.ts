@@ -82,7 +82,14 @@ export const calls = pgTable(
     endedAt: timestamp('ended_at', { mode: 'date', withTimezone: true }),
     scrubbedAt: timestamp('scrubbed_at', { mode: 'date', withTimezone: true })
   },
-  table => [index('call_account_idx').on(table.accountId)]
+  table => [
+    index('call_account_idx').on(table.accountId),
+    // Serves the per-account abuse caps (concurrent, per-number, per-hour)
+    // taken on every create, and the status sweeps that ran as full scans.
+    index('call_account_status_idx').on(table.accountId, table.status),
+    index('call_account_created_idx').on(table.accountId, table.createdAt),
+    index('call_status_created_idx').on(table.status, table.createdAt)
+  ]
 )
 
 export const callEvents = pgTable(

@@ -1,8 +1,9 @@
 import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 
 import { db } from '@/db/client'
-import { callEvents, calls } from '@/db/schema'
+import { accounts, callEvents, calls } from '@/db/schema'
 import type { Account } from '@/modules/accounts/service'
+import { assertWithinCallLimits } from '@/modules/calls/limits'
 import { gradeCall } from '@/modules/calls/outcome'
 import type {
   ProviderCallStatus,
@@ -65,6 +66,17 @@ export abstract class CallService {
     const holdCents = usdCents(input.maxDurationMinutes, input.region)
 
     const call = await db.transaction(async tx => {
+      // Balance is a SUM over ledger_entry, so there is no row to lock and a
+      // concurrent create would read the same balance and take a second hold.
+      // Locking the account row serializes every create for this account.
+      await tx
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.id, account.id))
+        .for('update')
+
+      await assertWithinCallLimits(tx, account.id, input.toNumber)
+
       const balance = await Ledger.balance(account.id, tx)
 
       if (balance < holdCents) {
