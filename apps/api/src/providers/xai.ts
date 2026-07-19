@@ -121,7 +121,11 @@ export class XaiProvider implements VoiceCallProvider {
         body: new URLSearchParams({
           To: input.toNumber,
           From: fromNumber,
-          Twiml: buildDialTwiml(this.config, input.callId)
+          Twiml: buildDialTwiml(this.config, input.callId),
+          // The only cap that survives a redeploy. The in-process timer in
+          // xai-session dies with the process, and Twilio's own default is
+          // four hours — far past any hold we take.
+          TimeLimit: String(Math.ceil(input.maxDurationMinutes * 60))
         })
       }
     )

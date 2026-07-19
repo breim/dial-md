@@ -287,6 +287,28 @@ describe('settlement via provider webhook', () => {
     expect(await Ledger.balance(agent.account_id)).toBe(1416)
   })
 
+  it('never debits past the hold when a provider overruns the cap', async () => {
+    const agent = await setupAgent('OverrunBot')
+    const call = await (
+      await createCall(agent.api_key, { max_duration_minutes: 2 })
+    ).json()
+
+    // 40 minutes against a 2-minute hold: the ElevenLabs leg takes no
+    // carrier-side cap, so settlement is the only thing standing between an
+    // overrun and a negative balance.
+    await settleViaWebhook(`mock_${call.call_id}`, 40 * 60)
+
+    const settled = await (
+      await get(`/api/v1/calls/${call.call_id}`, {
+        authorization: `Bearer ${agent.api_key}`
+      })
+    ).json()
+
+    expect(settled.minutes_charged).toBe(2)
+    expect(settled.cost_usd).toBe(0.56)
+    expect(await Ledger.balance(agent.account_id)).toBe(1500 - 56)
+  })
+
   it('keeps a transcript persisted during the call when settlement carries none', async () => {
     const agent = await setupAgent('NoClobberBot')
     const call = await (await createCall(agent.api_key)).json()

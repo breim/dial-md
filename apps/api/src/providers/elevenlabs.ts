@@ -42,6 +42,11 @@ export class ElevenLabsProvider implements VoiceCallProvider {
     }
   }
 
+  // max_duration_seconds is not one of the fields conversation_config_override
+  // accepts (only agent.*, tts.* and conversation.text_only), so the per-call
+  // cap cannot be sent from here: it has to be set on the agent in the
+  // ElevenLabs dashboard, like the keypad tool above. Settlement caps the
+  // debit at the hold so an overrun costs us margin, never the customer.
   async startCall(input: StartCallInput): Promise<{ providerCallId: string }> {
     const phoneNumberId = this.config.phoneNumberIds[input.region]
 

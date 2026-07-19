@@ -192,7 +192,7 @@ export abstract class CallService {
   private static async persistSettlement(
     input: SettleInput
   ): Promise<Call | null> {
-    const minutesCharged = Math.max(1, Math.ceil(input.durationSecs / 60))
+    const billableMinutes = Math.max(1, Math.ceil(input.durationSecs / 60))
 
     return db.transaction(async tx => {
       // Conditional spreads: an absent field must not erase a transcript or
@@ -201,7 +201,6 @@ export abstract class CallService {
         .update(calls)
         .set({
           status: 'completed',
-          minutesCharged,
           ...(input.transcript !== undefined && {
             transcript: input.transcript
           }),
@@ -221,11 +220,18 @@ export abstract class CallService {
         return null
       }
 
+      // Never debit past the hold. Only the xAI leg carries a carrier-side
+      // TimeLimit; an ElevenLabs overrun would otherwise settle for more than
+      // was reserved and push the balance negative.
+      const minutesCharged = Math.min(
+        billableMinutes,
+        settled.maxDurationMinutes
+      )
       const costUsdCents = usdCents(minutesCharged, settled.region)
 
       await tx
         .update(calls)
-        .set({ costUsdCents })
+        .set({ minutesCharged, costUsdCents })
         .where(eq(calls.id, settled.id))
 
       await Ledger.add(
@@ -247,7 +253,7 @@ export abstract class CallService {
         payload: { minutesCharged, costUsdCents }
       })
 
-      return { ...settled, costUsdCents }
+      return { ...settled, minutesCharged, costUsdCents }
     })
   }
 

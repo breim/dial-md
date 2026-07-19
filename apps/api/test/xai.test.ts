@@ -134,6 +134,47 @@ describe('XaiProvider capabilities', () => {
   })
 })
 
+describe('XaiProvider.startCall duration cap', () => {
+  const captureTwilioBody = async (maxDurationMinutes: number) => {
+    const originalFetch = globalThis.fetch
+    let captured: URLSearchParams | null = null
+
+    globalThis.fetch = ((_url: string, init: { body: URLSearchParams }) => {
+      captured = init.body
+
+      return Promise.resolve(
+        new Response(JSON.stringify({ sid: 'CA123' }), { status: 200 })
+      )
+    }) as unknown as typeof fetch
+
+    try {
+      await new XaiProvider(xaiConfig).startCall({
+        callId: 'call_cap',
+        toNumber: '+15551230000',
+        region: 'us',
+        objective: 'Book a table',
+        language: 'en',
+        maxDurationMinutes
+      })
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+
+    return captured as unknown as URLSearchParams
+  }
+
+  it('sends TimeLimit so the carrier enforces the cap across a redeploy', async () => {
+    const body = await captureTwilioBody(5)
+
+    expect(body.get('TimeLimit')).toBe('300')
+    expect(body.get('To')).toBe('+15551230000')
+  })
+
+  it('rounds a fractional cap up to whole seconds', async () => {
+    expect((await captureTwilioBody(0.5)).get('TimeLimit')).toBe('30')
+  })
+})
+
 describe('buildDialTwiml', () => {
   it('bridges into the xAI SIP endpoint over TLS with the call id header', () => {
     const twiml = buildDialTwiml(xaiConfig, 'call_abc')
