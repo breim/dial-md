@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 
 import { db } from '@/db/client'
 import { accounts, callEvents, calls } from '@/db/schema'
@@ -36,6 +36,10 @@ const ANSWER_POLL_INTERVAL_MS = 1_000
 const RECONCILE_THROTTLE_MS = 15_000
 const SWEEP_MIN_AGE_MS = 60_000
 const ZOMBIE_GRACE_MS = 10 * 60_000
+// Generous next to a startCall round trip: the only rows this catches are
+// those whose process died mid-dial, and reclaiming one early would release
+// the hold of a call that is about to connect.
+const QUEUED_GRACE_MS = 5 * 60_000
 const CALL_DATA_RETENTION_MS = 365 * 24 * 60 * 60_000
 const SCRUB_PLACEHOLDER = '[deleted]'
 
@@ -262,7 +266,12 @@ export abstract class CallService {
       const [failed] = await tx
         .update(calls)
         .set({ status: 'failed', endedAt: new Date() })
-        .where(and(eq(calls.id, callId), eq(calls.status, 'in_progress')))
+        .where(
+          and(
+            eq(calls.id, callId),
+            inArray(calls.status, ['queued', 'in_progress'])
+          )
+        )
         .returning()
 
       if (!failed) {
@@ -396,6 +405,21 @@ export abstract class CallService {
 
     for (const call of stale) {
       await CallService.reconcile(call)
+    }
+  }
+
+  // The hold commits before startCall returns, so a process that dies in that
+  // window leaves a queued row holding credit that nothing else reclaims:
+  // reconcile, fail and the in-progress sweep all keyed on in_progress.
+  static async sweepQueuedCalls() {
+    const cutoff = new Date(Date.now() - QUEUED_GRACE_MS)
+    const stranded = await db
+      .select({ id: calls.id })
+      .from(calls)
+      .where(and(eq(calls.status, 'queued'), lt(calls.createdAt, cutoff)))
+
+    for (const { id } of stranded) {
+      await CallService.fail(id, 'never_started')
     }
   }
 

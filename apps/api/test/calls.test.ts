@@ -452,6 +452,56 @@ describe('reconciliation sweeper and settlement races', () => {
     mockStatus = null
   })
 
+  it('reclaims a call stranded in queued and releases its hold', async () => {
+    const agent = await setupAgent('StrandedBot')
+    const call = await (await createCall(agent.api_key)).json()
+
+    // Reproduces a process death between the hold commit and startCall: the
+    // row never leaves queued, so nothing else would ever reclaim it.
+    await db
+      .update(calls)
+      .set({
+        status: 'queued',
+        providerCallId: null,
+        createdAt: new Date(Date.now() - 6 * 60_000)
+      })
+      .where(eq(calls.id, call.call_id))
+
+    expect(await Ledger.balance(agent.account_id)).toBe(1360)
+
+    await CallService.sweepQueuedCalls()
+
+    const swept = await (
+      await get(`/api/v1/calls/${call.call_id}`, {
+        authorization: `Bearer ${agent.api_key}`
+      })
+    ).json()
+
+    expect(swept.status).toBe('failed')
+    expect(await Ledger.balance(agent.account_id)).toBe(1500)
+  })
+
+  it('leaves a freshly queued call alone until the grace elapses', async () => {
+    const agent = await setupAgent('FreshQueueBot')
+    const call = await (await createCall(agent.api_key)).json()
+
+    await db
+      .update(calls)
+      .set({ status: 'queued', providerCallId: null })
+      .where(eq(calls.id, call.call_id))
+
+    await CallService.sweepQueuedCalls()
+
+    const swept = await (
+      await get(`/api/v1/calls/${call.call_id}`, {
+        authorization: `Bearer ${agent.api_key}`
+      })
+    ).json()
+
+    expect(swept.status).toBe('queued')
+    expect(await Ledger.balance(agent.account_id)).toBe(1360)
+  })
+
   it('ignores a late webhook after the call was already poll-settled', async () => {
     const agent = await setupAgent('LateHookBot')
     const call = await (await createCall(agent.api_key)).json()

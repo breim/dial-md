@@ -6,9 +6,10 @@ import { VerificationService } from '@/modules/verification/service'
 app.listen(config.port)
 
 const sweep = () =>
-  CallService.sweepInProgressCalls().catch(error =>
-    console.error('call sweep failed:', error)
-  )
+  Promise.all([
+    CallService.sweepInProgressCalls(),
+    CallService.sweepQueuedCalls()
+  ]).catch(error => console.error('call sweep failed:', error))
 
 void sweep()
 setInterval(sweep, 60_000)
