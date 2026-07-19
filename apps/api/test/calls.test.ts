@@ -16,7 +16,6 @@ const { db } = await import('@/db/client')
 const { calls } = await import('@/db/schema')
 const { eq } = await import('drizzle-orm')
 
-const steered: Array<{ providerCallId: string; guidance: string }> = []
 let mockStatus: ProviderCallStatus | null = null
 
 providerRegistry.register({
@@ -24,7 +23,6 @@ providerRegistry.register({
   capabilities: {
     languages: ['pt-BR', 'en', 'es', 'de'],
     supportedRegions: ['us', 'eu', 'br', 'in'],
-    steering: true,
     dtmf: false,
     costPerMinuteUsd: 0.01
   },
@@ -33,12 +31,7 @@ providerRegistry.register({
   getStatus: () =>
     mockStatus
       ? Promise.resolve(mockStatus)
-      : Promise.reject(new Error('no mock status configured')),
-  steer: (providerCallId, guidance) => {
-    steered.push({ providerCallId, guidance })
-
-    return Promise.resolve()
-  }
+      : Promise.reject(new Error('no mock status configured'))
 })
 
 const json = (
@@ -271,7 +264,7 @@ describe('destination pricing', () => {
 })
 
 describe('settlement via provider webhook', () => {
-  it('releases the hold, debits actual minutes and stores the outcome', async () => {
+  it('releases the hold, debits actual minutes and ignores the analysis blob', async () => {
     const agent = await setupAgent('SettleBot')
     const call = await (await createCall(agent.api_key)).json()
     const providerCallId = `mock_${call.call_id}`
@@ -287,12 +280,9 @@ describe('settlement via provider webhook', () => {
     expect(settled.status).toBe('completed')
     expect(settled.minutes_charged).toBe(3)
     expect(settled.cost_usd).toBe(0.84)
-    expect(settled.outcome).toEqual({
-      objective_met: true,
-      summary: 'message delivered',
-      details: '',
-      follow_ups: []
-    })
+    // The provider's own analysis is no longer mapped: settlement grades
+    // every call from the transcript, and grading is unconfigured in tests.
+    expect(settled.outcome).toBeNull()
     expect(await Ledger.balance(agent.account_id)).toBe(1416)
   })
 
@@ -459,35 +449,7 @@ describe('reconciliation sweeper and settlement races', () => {
   })
 })
 
-describe('steering and supervisor questions', () => {
-  it('forwards guidance to providers that support steering', async () => {
-    const agent = await setupAgent('SteerBot')
-    const call = await (await createCall(agent.api_key)).json()
-    const res = await json(
-      `/api/v1/calls/${call.call_id}/steer`,
-      { guidance: 'Accept 8:30pm if 8pm is unavailable' },
-      { authorization: `Bearer ${agent.api_key}` }
-    )
-
-    expect(res.status).toBe(202)
-    expect(steered.at(-1)?.guidance).toContain('8:30pm')
-  })
-
-  it('rejects steering when the call is no longer in progress', async () => {
-    const agent = await setupAgent('LateSteerBot')
-    const call = await (await createCall(agent.api_key)).json()
-
-    await settleViaWebhook(`mock_${call.call_id}`, 60)
-
-    const res = await json(
-      `/api/v1/calls/${call.call_id}/steer`,
-      { guidance: 'too late' },
-      { authorization: `Bearer ${agent.api_key}` }
-    )
-
-    expect(res.status).toBe(409)
-  })
-
+describe('supervisor questions', () => {
   it('relays a supervisor answer back to the ask-supervisor tool', async () => {
     const agent = await setupAgent('SupervisorBot')
     const call = await (await createCall(agent.api_key)).json()

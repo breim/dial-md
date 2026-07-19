@@ -4,7 +4,11 @@ import { db } from '@/db/client'
 import { calls } from '@/db/schema'
 import type { StartCallInput } from '@/modules/calls/provider'
 import { buildFirstMessage, buildSystemPrompt } from '@/modules/calls/prompt'
-import { askSupervisor, NO_ANSWER_FALLBACK } from '@/modules/calls/supervisor'
+import {
+  ANSWER_TIMEOUT_MS,
+  askSupervisor,
+  NO_ANSWER_FALLBACK
+} from '@/modules/calls/supervisor'
 
 const REALTIME_URL = 'wss://api.x.ai/v1/realtime'
 const CALLS_URL = 'https://api.x.ai/v1/realtime/calls'
@@ -32,13 +36,13 @@ const MEMORY_RETENTION_MS = 10 * 60_000
 interface TranscriptEntry {
   role: 'user' | 'agent'
   message: string
+  itemId?: string
 }
 
 let apiKey = ''
 const pendingByCallId = new Map<string, StartCallInput>()
 const callIdBySid = new Map<string, string>()
 const transcriptsByCallId = new Map<string, TranscriptEntry[]>()
-const inputsByCallId = new Map<string, StartCallInput>()
 
 export function initXaiSessions(key: string) {
   apiKey = key
@@ -68,12 +72,6 @@ export function transcriptForSid(callSid: string): TranscriptEntry[] | null {
   return (callId && transcriptsByCallId.get(callId)) || null
 }
 
-export function inputForSid(callSid: string): StartCallInput | null {
-  const callId = callIdBySid.get(callSid)
-
-  return (callId && inputsByCallId.get(callId)) || null
-}
-
 async function hangup(xaiCallId: string) {
   await fetch(`${CALLS_URL}/${xaiCallId}/hangup`, {
     method: 'POST',
@@ -84,9 +82,10 @@ async function hangup(xaiCallId: string) {
 // Only final transcription events are stored: each utterance also streams
 // partial variants (delta/segment) carrying the same text, which previously
 // produced duplicated entries like "Sim." three times per answer.
-function collectTranscript(event: {
+export function collectTranscript(event: {
   type?: string
   transcript?: string
+  item_id?: string
 }): TranscriptEntry | null {
   if (typeof event.type !== 'string' || typeof event.transcript !== 'string') {
     return null
@@ -96,15 +95,42 @@ function collectTranscript(event: {
     return null
   }
 
+  const itemId = typeof event.item_id === 'string' ? event.item_id : undefined
+
   if (event.type.includes('input_audio_transcription')) {
-    return { role: 'user', message: event.transcript }
+    return { role: 'user', message: event.transcript, itemId }
   }
 
   if (event.type.startsWith('response.') && event.type.includes('transcript')) {
-    return { role: 'agent', message: event.transcript }
+    return { role: 'agent', message: event.transcript, itemId }
   }
 
   return null
+}
+
+// xAI emits input_audio_transcription.completed once per revision of the same
+// utterance — six for one sentence in an observed session — each carrying the
+// full text so far rather than an increment. Keyed by item id the newest
+// revision overwrites the earlier ones instead of stacking up.
+function appendTranscript(
+  transcript: TranscriptEntry[],
+  entry: TranscriptEntry
+): boolean {
+  const last = transcript[transcript.length - 1]
+
+  if (entry.itemId && last?.itemId === entry.itemId) {
+    if (last.message === entry.message) {
+      return false
+    }
+
+    transcript[transcript.length - 1] = entry
+
+    return true
+  }
+
+  transcript.push(entry)
+
+  return true
 }
 
 interface SessionUpdateMessage {
@@ -158,14 +184,23 @@ const SESSION_TOOLS: SessionUpdateMessage['session']['tools'] = [
     type: 'function',
     name: 'end_call',
     description:
-      'Hang up the phone call. Before calling this, verify you have already spoken, on this call, every element the objective requires — including reciting any full text it contains. If anything is missing, do not call this yet: deliver it first. Prior calls or attempts never count as delivery.',
-    parameters: { type: 'object', properties: {} }
+      'Hang up the phone call. Before calling this, verify you have already spoken, on this call, every element the objective requires — including reciting any full text it contains. Check that against what you yourself already said, never by re-asking the person: anything spoken and acknowledged on this call is done. If anything is missing, do not call this yet: deliver it first. Prior calls or attempts never count as delivery.',
+    parameters: {
+      type: 'object',
+      properties: {
+        reason: {
+          type: 'string',
+          description:
+            'Why the call is ending. "delivered" — the objective was carried out in full on this call. "declined" — the person asked you to stop, refused to talk to an AI, or turned the request down. "impossible" — the objective cannot be achieved on this call. Answer for what actually happened: "declined" and "impossible" hang up at once, so claiming either with the objective still deliverable abandons the call.'
+        }
+      },
+      required: ['reason']
+    }
   },
   {
     type: 'function',
     name: 'ask_supervisor',
-    description:
-      'Ask your supervisor — the customer who commissioned this call — for a detail or decision the objective does not cover. Call this only when the detail has actually become necessary on the call, usually because the person asked for it — never preemptively at the start. Bundle every missing detail into one question. Invoke this in the same turn as your announcement: one utterance, in the call language, saying you will check and asking the person to hold on a moment — then call immediately, so the wait never starts unannounced. If you must speak again while waiting, a brief "still checking" is enough — never repeat the announcement. The reply can take up to 30 seconds and arrives silently: the person on the phone cannot hear your supervisor and your supervisor cannot hear the call, so never speak a question meant for your supervisor aloud — if the reply still leaves something missing, call this function again. Also call this before accepting or declining any change the person proposes to the request: the hold-on announcement replaces your answer until the reply arrives. Never invent the answer yourself.',
+    description: `Ask your supervisor — the customer who commissioned this call — for a detail or decision the objective does not cover. Call this only when the detail has actually become necessary on the call, usually because the person asked for it — never preemptively at the start. Bundle every missing detail into one question. Invoke this in the same turn as your announcement: one utterance, in the call language, saying you will check and asking the person to hold on a moment — then call immediately, so the wait never starts unannounced. If you must speak again while waiting, a brief "still checking" is enough — never repeat the announcement. The reply can take up to ${ANSWER_TIMEOUT_MS / 1000} seconds and arrives silently: the person on the phone cannot hear your supervisor and your supervisor cannot hear the call, so never speak a question meant for your supervisor aloud — if the reply still leaves something missing, call this function again. Also call this before accepting or declining any change the person proposes to the request: the hold-on announcement replaces your answer until the reply arrives. Never invent the answer yourself.`,
     parameters: {
       type: 'object',
       properties: {
@@ -257,17 +292,18 @@ export function handleRealtimeMessage(
   transcript: TranscriptEntry[],
   log: (message: string) => void,
   hooks: {
-    onEndCall: (functionCallId?: string) => void
+    onEndCall: (functionCallId?: string, rawArguments?: string) => void
     onAskSupervisor: (functionCallId?: string, rawArguments?: string) => void
     onActivity: () => void
     onResponseDone: () => void
   }
-) {
+): boolean {
   try {
     const parsed = JSON.parse(String(raw)) as {
       type?: string
       name?: string
       transcript?: string
+      item_id?: string
       call_id?: string
       arguments?: string
     }
@@ -276,7 +312,7 @@ export function handleRealtimeMessage(
     if (type === 'error') {
       log(`realtime error: ${String(raw)}`)
 
-      return
+      return false
     }
 
     if (type && !isNoiseEvent(type)) {
@@ -290,28 +326,27 @@ export function handleRealtimeMessage(
     if (type === 'response.done') {
       hooks.onResponseDone()
 
-      return
+      return false
     }
 
     if (isEndCallInvocation(parsed)) {
-      hooks.onEndCall(parsed.call_id)
+      hooks.onEndCall(parsed.call_id, parsed.arguments)
 
-      return
+      return false
     }
 
     if (isAskSupervisorInvocation(parsed)) {
       hooks.onAskSupervisor(parsed.call_id, parsed.arguments)
 
-      return
+      return false
     }
 
     const entry = collectTranscript(parsed)
 
-    if (entry) {
-      transcript.push(entry)
-    }
+    return entry ? appendTranscript(transcript, entry) : false
   } catch {
     // Non-JSON frames carry no transcript.
+    return false
   }
 }
 
@@ -330,6 +365,22 @@ const END_CALL_BOUNCE =
   'immediately WITHOUT speaking — no second goodbye, no extra closing ' +
   'line. If the person declined or the objective is impossible, also ' +
   'call end_call again without speaking.'
+
+type EndReason = 'delivered' | 'declined' | 'impossible'
+
+// Unparseable or absent arguments fall back to the bounced path: the bounce is
+// the safe default, since it costs a turn but never abandons the objective.
+function parseEndReason(rawArguments?: string): EndReason {
+  try {
+    const parsed = JSON.parse(rawArguments ?? '') as { reason?: unknown }
+
+    return parsed.reason === 'declined' || parsed.reason === 'impossible'
+      ? parsed.reason
+      : 'delivered'
+  } catch {
+    return 'delivered'
+  }
+}
 
 function parseSupervisorQuestion(rawArguments?: string): string | null {
   try {
@@ -362,6 +413,15 @@ const nudgeUpdate = (idleTimeoutMs?: number) =>
         ? { type: 'server_vad', idle_timeout_ms: idleTimeoutMs }
         : { type: 'server_vad' }
     }
+  })
+
+// The drain window exists for audio already in flight. Server VAD left on
+// through it lets whatever the person says next open a whole new response
+// mid-hangup — observed as a response.created 1.8s into a 2s drain.
+const turnDetectionOffUpdate = () =>
+  JSON.stringify({
+    type: 'session.update',
+    session: { turn_detection: null }
   })
 
 function bounceEndCall(
@@ -439,7 +499,7 @@ export function createSessionHooks(
   let idleTimer: ReturnType<typeof setTimeout> | undefined
 
   return {
-    onEndCall: (functionCallId?: string) => {
+    onEndCall: (functionCallId?: string, rawArguments?: string) => {
       if (!endIntentSeen) {
         endIntentSeen = true
         // From here the idle watchdog governs the quiet line; a server nudge
@@ -447,9 +507,14 @@ export function createSessionHooks(
         ws.send(nudgeUpdate())
       }
 
-      if (endCallBounced || !functionCallId) {
+      const reason = parseEndReason(rawArguments)
+
+      // The bounce guards against abandoning an undelivered objective, which
+      // only "delivered" can be wrong about. Bouncing a refusal spends another
+      // spoken turn on someone who just asked to be left alone.
+      if (endCallBounced || !functionCallId || reason !== 'delivered') {
         hangupRequested = true
-        log('end_call accepted, hanging up after the response ends')
+        log(`end_call accepted (${reason}), hanging up after the response ends`)
 
         return
       }
@@ -485,6 +550,7 @@ export function createSessionHooks(
       if (hangupRequested) {
         hangupRequested = false
         clearTimeout(idleTimer)
+        ws.send(turnDetectionOffUpdate())
         log(`response ended, hanging up in ${drainMs}ms`)
         setTimeout(onHangup, drainMs)
 
@@ -504,20 +570,17 @@ export function createSessionHooks(
 }
 
 // Snapshot writes behind a single-flight latch: entries arrive at speech
-// pace, so at most one write waits while another is in flight.
+// pace, so at most one write waits while another is in flight. Callers gate on
+// handleRealtimeMessage reporting a change — a revised last entry leaves the
+// length untouched, so length cannot detect one.
 function createTranscriptPersister(
   callId: string,
   transcript: TranscriptEntry[]
 ) {
-  let persistedCount = 0
   let inFlight = false
   let queued = false
 
   const write = () => {
-    if (transcript.length === persistedCount) {
-      return
-    }
-
     if (inFlight) {
       queued = true
 
@@ -531,9 +594,6 @@ function createTranscriptPersister(
     db.update(calls)
       .set({ transcript: snapshot })
       .where(eq(calls.id, callId))
-      .then(() => {
-        persistedCount = snapshot.length
-      })
       .catch(() => {})
       .finally(() => {
         inFlight = false
@@ -551,7 +611,6 @@ function createTranscriptPersister(
 function releaseSessionMemory(callId: string) {
   setTimeout(() => {
     transcriptsByCallId.delete(callId)
-    inputsByCallId.delete(callId)
 
     for (const [sid, id] of callIdBySid) {
       if (id === callId) {
@@ -581,7 +640,6 @@ export function attachXaiCall(
   const transcript: TranscriptEntry[] = []
 
   transcriptsByCallId.set(callId, transcript)
-  inputsByCallId.set(callId, input)
 
   // Bun extends the WebSocket constructor with an options bag for headers;
   // the DOM typings only know the protocols overload.
@@ -615,8 +673,9 @@ export function attachXaiCall(
   const persistTranscript = createTranscriptPersister(callId, transcript)
 
   ws.addEventListener('message', event => {
-    handleRealtimeMessage(event.data, transcript, log, hooks)
-    persistTranscript()
+    if (handleRealtimeMessage(event.data, transcript, log, hooks)) {
+      persistTranscript()
+    }
   })
 
   ws.addEventListener('close', event => {

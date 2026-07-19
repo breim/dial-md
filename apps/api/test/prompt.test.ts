@@ -66,6 +66,15 @@ describe('buildSystemPrompt supervisor rules', () => {
     expect(prompt).toContain('the hold-on announcement replaces your answer')
   })
 
+  it('treats a detail the objective left open as an answer, not a deviation', () => {
+    const prompt = buildSystemPrompt(input)
+
+    expect(prompt).toContain(
+      'This covers only what the objective actually fixes'
+    )
+    expect(prompt).toContain('that is their answer, not a deviation')
+  })
+
   it('separates the supervisor channel from the spoken call', () => {
     const prompt = buildSystemPrompt(input)
 
@@ -93,6 +102,17 @@ describe('buildSystemPrompt delivery and composition', () => {
     expect(prompt).toContain('an acknowledged delivery is complete')
     expect(prompt).toContain(
       'within this call, once something was delivered and acknowledged'
+    )
+  })
+
+  it('settles established details and answered questions after one pass', () => {
+    const prompt = buildSystemPrompt(input)
+
+    expect(prompt).toContain('Say each thing once')
+    expect(prompt).toContain('never restate it in full turn after turn')
+    expect(prompt).toContain('never re-ask a question to be sure')
+    expect(prompt).toContain(
+      'never ask them to reconfirm what they just told you'
     )
   })
 

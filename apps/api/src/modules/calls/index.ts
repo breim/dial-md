@@ -155,34 +155,6 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
       query: t.Object({ since: t.Optional(t.Number()) })
     }
   )
-  .post(
-    '/calls/:id/steer',
-    async ({ account, params, body, status }) => {
-      const call = await CallService.findForAccount(params.id, account.id)
-
-      if (!call) {
-        return status(404, { error: 'Call not found' })
-      }
-
-      if (call.status !== 'in_progress') {
-        return status(409, { error: `Call is ${call.status}, not in_progress` })
-      }
-
-      const steered = await CallService.steer(call, body.guidance)
-
-      if (!steered) {
-        return status(409, {
-          error: `Provider "${call.provider}" does not support mid-call steering`
-        })
-      }
-
-      return status(202, { accepted: true })
-    },
-    {
-      requireAgent: true,
-      body: t.Object({ guidance: t.String({ minLength: 1, maxLength: 500 }) })
-    }
-  )
   .delete(
     '/calls/:id',
     async ({ account, params, status }) => {

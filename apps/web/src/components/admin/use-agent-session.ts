@@ -25,6 +25,7 @@ export interface Turn {
   role: 'user' | 'agent'
   text: string
   done: boolean
+  itemId?: string
 }
 
 export interface StartForm {
@@ -41,6 +42,7 @@ interface Refs {
   playbackCtx: AudioContext | null
   nextPlay: number
   muted: boolean
+  endRequested: boolean
   acc: { buf: Float32Array; len: number }
 }
 
@@ -60,6 +62,7 @@ function initialRefs(): Refs {
     playbackCtx: null,
     nextPlay: 0,
     muted: false,
+    endRequested: false,
     acc: { buf: new Float32Array(FLUSH_SAMPLES), len: 0 }
   }
 }
@@ -111,12 +114,19 @@ function cleanup(refs: Refs) {
   refs.playbackCtx?.close().catch(() => {})
   refs.playbackCtx = null
   refs.nextPlay = 0
+  refs.endRequested = false
   refs.acc = { buf: new Float32Array(FLUSH_SAMPLES), len: 0 }
 }
 
 function pushTranscript(setTranscript: Setters['setTranscript'], turn: Turn) {
   setTranscript(prev => {
     const last = prev[prev.length - 1]
+
+    // Revisions of one utterance share an item id and carry the full text
+    // each time, so the newest replaces the line rather than adding one.
+    if (last && turn.itemId && last.itemId === turn.itemId) {
+      return [...prev.slice(0, -1), turn]
+    }
 
     if (last && last.role === turn.role && !last.done) {
       const text = turn.done ? turn.text || last.text : last.text + turn.text
@@ -183,13 +193,26 @@ function onCaptureFrame(refs: Refs, frame: Float32Array) {
       continue
     }
 
-    if (!refs.muted && refs.ws?.readyState === WebSocket.OPEN) {
+    if (
+      !refs.muted &&
+      !refs.endRequested &&
+      refs.ws?.readyState === WebSocket.OPEN
+    ) {
       refs.ws.send(
         JSON.stringify({ type: 'audio', data: floatToBase64(acc.buf) })
       )
     }
 
     acc.len = 0
+  }
+}
+
+function toTurn(msg: Record<string, unknown>): Turn {
+  return {
+    role: msg.role as 'user' | 'agent',
+    text: String(msg.text ?? msg.delta ?? ''),
+    done: Boolean(msg.done),
+    itemId: typeof msg.itemId === 'string' ? msg.itemId : undefined
   }
 }
 
@@ -208,18 +231,19 @@ function handleServerMessage(refs: Refs, setters: Setters, raw: string) {
   } else if (msg.type === 'audio') {
     playChunk(refs, String(msg.data))
   } else if (msg.type === 'transcript') {
-    pushTranscript(setters.setTranscript, {
-      role: msg.role as 'user' | 'agent',
-      text: String(msg.text ?? msg.delta ?? ''),
-      done: Boolean(msg.done)
-    })
+    pushTranscript(setters.setTranscript, toTurn(msg))
   } else if (msg.type === 'end_call') {
     setters.setEndRequested(true)
+    refs.endRequested = true
   } else if (msg.type === 'question') {
     setters.setQuestion(String(msg.text ?? ''))
   } else if (msg.type === 'ended') {
     setters.setPhase('ended')
     setters.setQuestion(null)
+    // Chunks are scheduled ahead on the playback clock, so a closed socket
+    // alone leaves queued speech playing. On a real call the hangup cuts the
+    // line; closing the context here is what makes the console match.
+    cleanup(refs)
   } else if (msg.type === 'error') {
     setters.setError(String(msg.message))
   }

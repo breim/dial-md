@@ -13,7 +13,6 @@ export interface StartCallInput {
 export interface ProviderCapabilities {
   languages: string[]
   supportedRegions: Region[]
-  steering: boolean
   dtmf: boolean
   costPerMinuteUsd: number
 }
@@ -38,6 +37,5 @@ export interface VoiceCallProvider {
   readonly capabilities: ProviderCapabilities
   startCall(input: StartCallInput): Promise<{ providerCallId: string }>
   getStatus?(providerCallId: string): Promise<ProviderCallStatus>
-  steer?(providerCallId: string, guidance: string): Promise<void>
   endCall?(providerCallId: string): Promise<void>
 }

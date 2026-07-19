@@ -326,8 +326,10 @@ transcript) within about a minute.
 }
 ```
 
-It may be `null` when there was no conversation to grade (call not answered
-or failed early).
+The same shape comes back for every call, whichever provider handled it. It
+may be `null` when there was no conversation to grade (call not answered or
+failed early) — grading never delays or blocks the result, so treat
+`transcript` as the source of truth when `outcome` is missing.
 
 While the call is in progress, poll the event stream:
 

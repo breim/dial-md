@@ -11,8 +11,8 @@ phone calls conducted by a voice agent.
   ledger, Stripe Checkout top-ups, webhook crediting, claim page, skill.md
 - ✅ **Calls module**: `VoiceCallProvider` abstraction with capability-based
   routing (ElevenLabs adapter; x.ai placeholder), credit hold/settle, call
-  events, mid-call steering API, ask-supervisor tool webhook, mandatory AI
-  disclosure baked into the server-side prompt
+  events, ask-supervisor tool webhook, mandatory AI disclosure baked into
+  the server-side prompt
 - ✅ **Per-destination USD pricing**: credits are USD, calls are rated by the
   destination region (US & Canada $0.20/min, EEA $0.25, Brazil & India $0.28,
   everything else blocked), caller ID picked per region
@@ -50,7 +50,6 @@ Drizzle migrations (`drizzle/`, `drizzle.config.ts`) and `.env` live at the repo
 | POST   | `/api/v1/calls`                             | Bearer | Start a call (402 if balance < hold)                               |
 | GET    | `/api/v1/calls/:id`                         | Bearer | Status, outcome, transcript, minutes charged                       |
 | GET    | `/api/v1/calls/:id/events`                  | Bearer | Event stream cursor (`?since=<seq>`)                               |
-| POST   | `/api/v1/calls/:id/steer`                   | Bearer | Mid-call guidance (409 if unsupported/ended)                       |
 | POST   | `/api/v1/calls/:id/answers`                 | Bearer | Answer a `question` event from the voice agent                     |
 | POST   | `/webhooks/stripe`                          | Stripe | Credits the ledger (signature-verified)                            |
 | POST   | `/webhooks/elevenlabs`                      | HMAC   | Post-call settle: release hold, debit actual                       |

@@ -1,6 +1,11 @@
+import { config } from '@/config'
 import type { CallOutcome } from '@/modules/calls/provider'
 
 const CHAT_URL = 'https://api.x.ai/v1/chat/completions'
+
+// Grading runs inside the caller's request: a hung completion would stall
+// the poll that triggered it and, through the sweep, every call behind it.
+const GRADE_TIMEOUT_MS = 15_000
 
 export interface SummaryInput {
   objective: string
@@ -63,10 +68,28 @@ export function parseOutcome(raw: string): CallOutcome | null {
   }
 }
 
-// Best-effort by design: a null outcome must never block settlement.
+// The transcript column holds whatever the provider stored: xAI writes
+// exactly role/message, ElevenLabs wraps them in extra fields.
+export function toTranscriptTurns(transcript: unknown) {
+  if (!Array.isArray(transcript)) {
+    return []
+  }
+
+  return transcript.flatMap(entry => {
+    const { role, message } = (entry ?? {}) as {
+      role?: unknown
+      message?: unknown
+    }
+
+    return typeof role === 'string' && typeof message === 'string'
+      ? [{ role, message }]
+      : []
+  })
+}
+
 export async function summarizeCall(
   input: SummaryInput,
-  options: { apiKey: string; model: string }
+  options: { apiKey: string; model: string; timeoutMs?: number }
 ): Promise<CallOutcome | null> {
   try {
     const response = await fetch(CHAT_URL, {
@@ -80,7 +103,8 @@ export async function summarizeCall(
         messages: buildSummaryMessages(input),
         response_format: { type: 'json_object' },
         temperature: 0
-      })
+      }),
+      signal: AbortSignal.timeout(options.timeoutMs ?? GRADE_TIMEOUT_MS)
     })
 
     if (!response.ok) {
@@ -96,4 +120,28 @@ export async function summarizeCall(
   } catch {
     return null
   }
+}
+
+// Best-effort by design: a null outcome must never block settlement. Reads
+// the persisted row rather than call-time memory so a restart between the
+// hangup and settlement still produces an outcome.
+export async function gradeCall(call: {
+  objective: string
+  context?: string | null
+  transcript: unknown
+}): Promise<CallOutcome | null> {
+  const turns = toTranscriptTurns(call.transcript)
+
+  if (!config.xai.apiKey || turns.length === 0) {
+    return null
+  }
+
+  return summarizeCall(
+    {
+      objective: call.objective,
+      context: call.context ?? undefined,
+      transcript: turns
+    },
+    { apiKey: config.xai.apiKey, model: config.xai.summaryModel }
+  )
 }

@@ -5,7 +5,6 @@ import { Elysia, t } from 'elysia'
 import { config } from '@/config'
 import { CallService } from '@/modules/calls/service'
 import { askSupervisor } from '@/modules/calls/supervisor'
-import { normalizeAnalysis } from '@/providers/elevenlabs'
 
 // Header format: "t=<unix_ts>,v0=<hmac_sha256_hex of `${t}.${body}`>"
 function verifySignature(body: string, header: string | undefined) {
@@ -43,7 +42,6 @@ interface PostCallPayload {
   data?: {
     conversation_id?: string
     transcript?: unknown
-    analysis?: unknown
     metadata?: { call_duration_secs?: number }
   }
 }
@@ -63,8 +61,7 @@ export const elevenLabsWebhookRoutes = new Elysia()
         await CallService.settle({
           providerCallId: conversationId,
           durationSecs: event.data?.metadata?.call_duration_secs ?? 0,
-          transcript: event.data?.transcript,
-          outcome: normalizeAnalysis(event.data?.analysis) ?? undefined
+          transcript: event.data?.transcript
         })
       }
 

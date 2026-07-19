@@ -3,6 +3,7 @@ import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { callEvents, calls } from '@/db/schema'
 import type { Account } from '@/modules/accounts/service'
+import { gradeCall } from '@/modules/calls/outcome'
 import type {
   ProviderCallStatus,
   StartCallInput
@@ -152,20 +153,33 @@ export abstract class CallService {
     return event
   }
 
-  static async steer(call: Call, guidance: string) {
-    const provider = providerRegistry.get(call.provider)
+  static async settle(input: SettleInput): Promise<Call | null> {
+    const settled = await CallService.persistSettlement(input)
 
-    if (!provider?.steer || !call.providerCallId) {
-      return false
-    }
-
-    await provider.steer(call.providerCallId, guidance)
-    await CallService.emit(call.id, 'steer', { guidance })
-
-    return true
+    return settled && CallService.grade(settled)
   }
 
-  static async settle(input: SettleInput): Promise<Call | null> {
+  // Outside the settlement transaction on purpose: grading is a network
+  // call and must never hold the row lock open.
+  private static async grade(call: Call): Promise<Call> {
+    if (call.outcome) {
+      return call
+    }
+
+    const outcome = await gradeCall(call)
+
+    if (!outcome) {
+      return call
+    }
+
+    await db.update(calls).set({ outcome }).where(eq(calls.id, call.id))
+
+    return { ...call, outcome }
+  }
+
+  private static async persistSettlement(
+    input: SettleInput
+  ): Promise<Call | null> {
     const minutesCharged = Math.max(1, Math.ceil(input.durationSecs / 60))
 
     return db.transaction(async tx => {

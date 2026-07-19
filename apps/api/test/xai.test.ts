@@ -20,10 +20,22 @@ import {
   isEndCallInvocation
 } from '@/providers/xai-session'
 
+type TranscriptEntry = {
+  role: 'user' | 'agent'
+  message: string
+  itemId?: string
+}
+
+const noopHooks = {
+  onEndCall: () => {},
+  onAskSupervisor: () => {},
+  onActivity: () => {},
+  onResponseDone: () => {}
+}
+
 const xaiConfig: XaiConfig = {
   apiKey: 'xai-key',
   sipNumber: '+15550001111',
-  summaryModel: 'grok-test-model',
   twilio: {
     accountSid: 'AC123',
     authToken: 'token',
@@ -233,10 +245,10 @@ describe('buildSessionSetup tools and tone', () => {
 
     expect(session.session.tools).toHaveLength(2)
     expect(session.session.tools[0].name).toBe('end_call')
-    expect(session.session.tools[0].parameters).toEqual({
-      type: 'object',
-      properties: {}
-    })
+    expect(session.session.tools[0].parameters.required).toEqual(['reason'])
+    expect(
+      session.session.tools[0].parameters.properties.reason.description
+    ).toContain('declined')
     expect(session.session.instructions).toContain(
       'Never call end_call before the objective is fully delivered'
     )
@@ -353,6 +365,70 @@ describe('createSessionHooks end_call', () => {
   })
 })
 
+describe('createSessionHooks end_call reason', () => {
+  it('obeys a declined end_call immediately instead of bouncing it', async () => {
+    const { sent, hooks, hangups } = setupHooks()
+
+    hooks.onEndCall('fc_1', '{"reason":"declined"}')
+
+    expect(sent.map(s => JSON.parse(s).type)).not.toContain(
+      'conversation.item.create'
+    )
+
+    hooks.onResponseDone()
+    await Bun.sleep(TIMINGS.drainMs + 40)
+
+    expect(hangups()).toBe(1)
+  })
+
+  it('obeys an impossible end_call immediately too', async () => {
+    const { sent, hooks, hangups } = setupHooks()
+
+    hooks.onEndCall('fc_1', '{"reason":"impossible"}')
+
+    expect(sent.map(s => JSON.parse(s).type)).not.toContain(
+      'conversation.item.create'
+    )
+
+    hooks.onResponseDone()
+    await Bun.sleep(TIMINGS.drainMs + 40)
+
+    expect(hangups()).toBe(1)
+  })
+
+  it('still bounces a delivered end_call', () => {
+    const { sent, hooks } = setupHooks()
+
+    hooks.onEndCall('fc_1', '{"reason":"delivered"}')
+
+    expect(JSON.parse(sent[1]).item.output).toContain('NOT HUNG UP')
+  })
+
+  it('bounces rather than abandons when the reason is missing or malformed', () => {
+    for (const args of [undefined, '', 'not json', '{"reason":"whatever"}']) {
+      const { sent, hooks } = setupHooks()
+
+      hooks.onEndCall('fc_1', args)
+
+      expect(JSON.parse(sent[1]).item.output).toContain('NOT HUNG UP')
+    }
+  })
+
+  it('silences turn detection for the drain so no new response can start', async () => {
+    const { sent, hooks } = setupHooks()
+
+    hooks.onEndCall('fc_1', '{"reason":"declined"}')
+    hooks.onResponseDone()
+
+    expect(JSON.parse(sent[sent.length - 1])).toEqual({
+      type: 'session.update',
+      session: { turn_detection: null }
+    })
+
+    await Bun.sleep(TIMINGS.drainMs + 40)
+  })
+})
+
 describe('createSessionHooks ask_supervisor', () => {
   it('answers ask_supervisor with the resolved reply then drives a response', async () => {
     const sent: string[] = []
@@ -456,6 +532,99 @@ describe('handleRealtimeMessage', () => {
     )
 
     expect(received).toEqual([['fc_1', '{"question":"which name?"}']])
+    expect(transcript).toHaveLength(0)
+  })
+
+  it('routes end_call invocations with their raw arguments to the hook', () => {
+    const received: [string?, string?][] = []
+
+    handleRealtimeMessage(
+      JSON.stringify({
+        type: 'response.function_call_arguments.done',
+        name: 'end_call',
+        call_id: 'fc_9',
+        arguments: '{"reason":"declined"}'
+      }),
+      [],
+      () => {},
+      {
+        onEndCall: (id, args) => received.push([id, args]),
+        onAskSupervisor: () => {},
+        onActivity: () => {},
+        onResponseDone: () => {}
+      }
+    )
+
+    expect(received).toEqual([['fc_9', '{"reason":"declined"}']])
+  })
+})
+
+const feedTranscript = (
+  transcript: TranscriptEntry[],
+  transcriptText: string,
+  itemId?: string,
+  type = 'conversation.item.input_audio_transcription.completed'
+) =>
+  handleRealtimeMessage(
+    JSON.stringify({ type, item_id: itemId, transcript: transcriptText }),
+    transcript,
+    () => {},
+    noopHooks
+  )
+
+describe('handleRealtimeMessage transcript dedup', () => {
+  it('collapses repeated completions of one utterance into a single entry', () => {
+    const transcript: TranscriptEntry[] = []
+    const changed = [
+      'Eu quero',
+      'Eu quero uma história',
+      'Eu quero uma história sobre Poá.'
+    ].map(text => feedTranscript(transcript, text, 'item_1'))
+
+    expect(changed).toEqual([true, true, true])
+    expect(transcript).toEqual([
+      {
+        role: 'user',
+        message: 'Eu quero uma história sobre Poá.',
+        itemId: 'item_1'
+      }
+    ])
+  })
+
+  it('reports no change when a completion repeats the stored text verbatim', () => {
+    const transcript: TranscriptEntry[] = []
+
+    feedTranscript(transcript, 'sim', 'item_1')
+
+    expect(feedTranscript(transcript, 'sim', 'item_1')).toBe(false)
+    expect(transcript).toHaveLength(1)
+  })
+
+  it('keeps separate items as separate turns', () => {
+    const transcript: TranscriptEntry[] = []
+
+    feedTranscript(transcript, 'sim', 'item_1')
+    feedTranscript(transcript, 'sim', 'item_2')
+
+    expect(transcript).toHaveLength(2)
+  })
+
+  it('appends when the provider sends no item id to key on', () => {
+    const transcript: TranscriptEntry[] = []
+
+    feedTranscript(transcript, 'sim')
+    feedTranscript(transcript, 'sim')
+
+    expect(transcript).toHaveLength(2)
+  })
+
+  it('ignores partial revisions that are not completions', () => {
+    const transcript: TranscriptEntry[] = []
+    const partial = 'conversation.item.input_audio_transcription.updated'
+
+    expect(feedTranscript(transcript, 'Eu quero', 'item_1', partial)).toBe(
+      false
+    )
     expect(transcript).toHaveLength(0)
   })
 })

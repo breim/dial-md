@@ -1,6 +1,5 @@
 import { buildFirstMessage, buildSystemPrompt } from '@/modules/calls/prompt'
 import type {
-  CallOutcome,
   ProviderCallStatus,
   ProviderCapabilities,
   StartCallInput,
@@ -26,41 +25,15 @@ const STATE_BY_STATUS: Record<string, ProviderCallStatus['state']> = {
   processing: 'processing'
 }
 
-// The analysis blob is produced by the dashboard agent's evaluation config,
-// outside this repo; only the two stable fields are trusted here.
-export function normalizeAnalysis(analysis: unknown): CallOutcome | null {
-  if (!analysis || typeof analysis !== 'object') {
-    return null
-  }
-
-  const data = analysis as {
-    call_successful?: unknown
-    transcript_summary?: unknown
-  }
-
-  return {
-    objective_met: data.call_successful === 'success',
-    summary:
-      typeof data.transcript_summary === 'string'
-        ? data.transcript_summary
-        : '',
-    details: '',
-    follow_ups: []
-  }
-}
-
 export class ElevenLabsProvider implements VoiceCallProvider {
   readonly id = 'elevenlabs'
 
-  // Steering requires the self-hosted Twilio media bridge (or the
-  // enterprise monitor WebSocket); the native integration cannot steer.
   readonly capabilities: ProviderCapabilities
 
   constructor(private readonly config: ElevenLabsConfig) {
     this.capabilities = {
       languages: ['pt-BR', 'pt', 'en', 'es'],
       supportedRegions: configuredRegions(config.phoneNumberIds),
-      steering: false,
       // Requires the dashboard agent's keypad touch-tone system tool
       // (play_keypad_touch_tone) to be enabled — configured outside this
       // repo, in the ElevenLabs dashboard.
@@ -137,19 +110,19 @@ export class ElevenLabsProvider implements VoiceCallProvider {
     const data = (await response.json()) as {
       status?: string
       transcript?: unknown
-      analysis?: unknown
       metadata?: {
         call_duration_secs?: number
         accepted_time_unix_secs?: number
       }
     }
 
+    // No outcome here: settlement grades every call from the persisted
+    // transcript so xAI and ElevenLabs return the same shape.
     return {
       state: STATE_BY_STATUS[data.status ?? ''] ?? 'in_progress',
       answered: typeof data.metadata?.accepted_time_unix_secs === 'number',
       durationSecs: data.metadata?.call_duration_secs,
-      transcript: data.transcript,
-      outcome: normalizeAnalysis(data.analysis) ?? undefined
+      transcript: data.transcript
     }
   }
 }
