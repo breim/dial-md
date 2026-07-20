@@ -8,7 +8,7 @@ const provider = (id: string, regions: Region[], costPerMinuteUsd: number) => ({
   capabilities: {
     languages: ['en'],
     supportedRegions: regions,
-    steering: false,
+    dtmf: false,
     costPerMinuteUsd
   },
   startCall: () => Promise.resolve({ providerCallId: id })

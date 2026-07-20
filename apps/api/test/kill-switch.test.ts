@@ -62,6 +62,24 @@ describe('KILL_SWITCH', () => {
     expect((await res.json()).error).toContain('paused')
   })
 
+  it('blocks the claim page checkout with 503 when set', async () => {
+    const agent = await registerAgent('KillClaimBot')
+    const token = new URL(agent.claim_url).pathname.split('/').pop()
+    const checkout = () =>
+      json(`/api/v1/claim/${token}/checkout`, { pack: 'starter' })
+
+    // Without the switch this valid token gets as far as the email gate, so
+    // the 503 below is the switch and not a missing-token short circuit.
+    expect((await checkout()).status).toBe(403)
+
+    process.env.KILL_SWITCH = 'true'
+
+    const res = await checkout()
+
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toContain('paused')
+  })
+
   it('does not block either endpoint when unset', async () => {
     const agent = await registerAgent('NoKillBot')
     const headers = { authorization: `Bearer ${agent.api_key}` }

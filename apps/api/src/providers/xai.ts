@@ -85,7 +85,9 @@ export class XaiProvider implements VoiceCallProvider {
         'vi'
       ],
       supportedRegions: configuredRegions(config.twilio.fromNumbers),
-      steering: false,
+      // The xAI realtime SIP API only receives DTMF; sending digits needs
+      // the Twilio conference re-architecture (planned separately).
+      dtmf: false,
       costPerMinuteUsd: 0.06
     }
     initXaiSessions(config.apiKey)
@@ -119,7 +121,11 @@ export class XaiProvider implements VoiceCallProvider {
         body: new URLSearchParams({
           To: input.toNumber,
           From: fromNumber,
-          Twiml: buildDialTwiml(this.config, input.callId)
+          Twiml: buildDialTwiml(this.config, input.callId),
+          // The only cap that survives a redeploy. The in-process timer in
+          // xai-session dies with the process, and Twilio's own default is
+          // four hours — far past any hold we take.
+          TimeLimit: String(Math.ceil(input.maxDurationMinutes * 60))
         })
       }
     )
@@ -160,6 +166,8 @@ export class XaiProvider implements VoiceCallProvider {
       duration?: string | null
     }
 
+    // No outcome here: settlement grades every call from the persisted
+    // transcript, which also survives a restart between hangup and poll.
     return mapTwilioStatus(
       data.status ?? '',
       data.duration ? Number(data.duration) : undefined,

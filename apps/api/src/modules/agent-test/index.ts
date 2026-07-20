@@ -2,8 +2,10 @@ import { Elysia } from 'elysia'
 
 import { config } from '@/config'
 import type { StartCallInput } from '@/modules/calls/provider'
+import { createQuestionSlot } from '@/modules/agent-test/question-slot'
 import {
   buildSessionSetup,
+  collectTranscript,
   createSessionHooks,
   handleRealtimeMessage,
   isEndCallInvocation
@@ -26,6 +28,7 @@ interface Session {
   xai: WebSocket
   hooks: ReturnType<typeof createSessionHooks>
   capTimer: ReturnType<typeof setTimeout>
+  questions: ReturnType<typeof createQuestionSlot>
 }
 
 const sessions = new Map<string, Session>()
@@ -81,10 +84,7 @@ function parseStart(m: Record<string, unknown>): StartMessage | null {
   }
 }
 
-const isFinalTranscript = (type: string) =>
-  type.endsWith('.completed') || type.endsWith('.done')
-
-function toBrowserEvent(p: Record<string, unknown>): object | null {
+export function toBrowserEvent(p: Record<string, unknown>): object | null {
   const type = p.type as string
 
   if (
@@ -98,18 +98,21 @@ function toBrowserEvent(p: Record<string, unknown>): object | null {
     return { type: 'transcript', role: 'agent', delta: p.delta }
   }
 
-  if (type === 'response.output_audio_transcript.done') {
-    return { type: 'transcript', role: 'agent', done: true, text: p.transcript }
-  }
+  // The console must show the transcript the real call records, so which
+  // events count as a line is decided once, in collectTranscript, rather than
+  // re-derived here: the agent delta above is the only display-only extra.
+  if (type.includes('transcript')) {
+    const entry = collectTranscript(p)
 
-  if (type.includes('input_audio_transcription')) {
-    return {
-      type: 'transcript',
-      role: 'user',
-      delta: p.delta,
-      text: p.transcript,
-      done: isFinalTranscript(type)
-    }
+    return entry
+      ? {
+          type: 'transcript',
+          role: entry.role,
+          text: entry.message,
+          itemId: entry.itemId,
+          done: true
+        }
+      : null
   }
 
   if (isEndCallInvocation(p)) {
@@ -162,7 +165,16 @@ function startXaiSession(ws: WsLike, apiKey: string, start: StartMessage) {
       `agent-test ${ws.id} +${((Date.now() - startedAt) / 1000).toFixed(1)}s ${message}`
     )
 
-  const hooks = createSessionHooks(xai, () => onHangup(ws, 'end_call'), log)
+  // The browser operator plays supervisor: the question lands in the console
+  // UI and the typed reply resolves the model's pending function call.
+  const questions = createQuestionSlot()
+  const hooks = createSessionHooks(xai, () => onHangup(ws, 'end_call'), log, {
+    resolveSupervisor: question => {
+      ws.send(JSON.stringify({ type: 'question', text: question }))
+
+      return questions.ask()
+    }
+  })
   const transcript: { role: 'user' | 'agent'; message: string }[] = []
 
   const capTimer = setTimeout(() => {
@@ -170,7 +182,7 @@ function startXaiSession(ws: WsLike, apiKey: string, start: StartMessage) {
     onHangup(ws, 'max_duration')
   }, start.maxDurationMinutes * 60_000)
 
-  sessions.set(ws.id, { xai, hooks, capTimer })
+  sessions.set(ws.id, { xai, hooks, capTimer, questions })
 
   xai.addEventListener('open', () => {
     for (const message of buildBrowserSetup(input)) {
@@ -190,6 +202,14 @@ function startXaiSession(ws: WsLike, apiKey: string, start: StartMessage) {
   xai.addEventListener('error', () =>
     ws.send(JSON.stringify({ type: 'error', message: 'xAI connection error' }))
   )
+}
+
+function handleAnswer(ws: WsLike, msg: Record<string, unknown>) {
+  const answer = typeof msg.text === 'string' ? msg.text.trim() : ''
+
+  if (answer) {
+    sessions.get(ws.id)?.questions.answer(answer)
+  }
 }
 
 function handleStart(ws: WsLike, msg: Record<string, unknown>) {
@@ -257,6 +277,8 @@ export const agentTestRoutes = new Elysia({ prefix: '/api/v1' }).ws(
         handleStart(ws, msg)
       } else if (msg.type === 'audio') {
         handleAudio(ws, msg)
+      } else if (msg.type === 'answer') {
+        handleAnswer(ws, msg)
       } else if (msg.type === 'hangup') {
         teardown(ws.id)
         ws.send(JSON.stringify({ type: 'ended', reason: 'hangup' }))
@@ -283,6 +305,7 @@ function teardown(id: string) {
 
   sessions.delete(id)
   clearTimeout(session.capTimer)
+  session.questions.close()
   session.hooks.dispose()
 
   try {

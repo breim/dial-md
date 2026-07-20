@@ -14,12 +14,17 @@ export class ProviderRegistry {
     return this.providers.get(id) ?? null
   }
 
-  pick(language: string, region: Region): VoiceCallProvider | null {
+  pick(
+    language: string,
+    region: Region,
+    needs: { dtmf?: boolean } = {}
+  ): VoiceCallProvider | null {
     const wanted = primarySubtag(language)
     const capable = [...this.providers.values()]
       .filter(
         provider =>
           provider.capabilities.supportedRegions.includes(region) &&
+          (!needs.dtmf || provider.capabilities.dtmf) &&
           provider.capabilities.languages.some(
             lang => primarySubtag(lang) === wanted
           )

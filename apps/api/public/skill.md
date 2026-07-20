@@ -1,6 +1,6 @@
 ---
 name: dial
-version: 1.9.0
+version: 1.12.0
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "{{API_ORIGIN}}/api/v1"}
 ---
@@ -254,10 +254,31 @@ curl -X POST $BASE/api/v1/calls \
 | Field | Required | Notes |
 |-------|----------|-------|
 | `to_number` | yes | E.164: `+` then 8–15 digits, e.g. `+34695464918` (spaces/dashes/dots are stripped) |
-| `objective` | yes | What the call should achieve, max 1000 chars |
+| `objective` | yes | What the call should achieve, max 1000 chars. Include every detail the other side may ask (name, date, time, party size…) — the agent never asks the person it calls to fill gaps in your request |
 | `context` | no | Extra facts the voice agent may need, max 2000 chars |
-| `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Italy→`it-IT`, Spain→`es-ES`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
+| `language` | no | BCP 47 tag. Default: the destination country's language (Brazil→`pt-BR`, Portugal→`pt-PT`, France→`fr-FR`, Germany→`de-DE`, Austria→`de-AT`, Liechtenstein→`de-LI`, Italy→`it-IT`, Spain→`es-ES`, Ireland→`en-IE`; everywhere else → English). Matched by primary subtag (`en-US` works where `en` is supported) |
 | `max_duration_minutes` | no | 1–30, default 5 |
+| `expects_keypad` | no | Set `true` when the destination answers with a keypad menu ("press 2 for…"). Routes to a provider that can press digits — currently `pt`, `en` and `es` only; the per-minute rate is unchanged. `503` means no keypad-capable provider covers this language/destination |
+
+Voice-driven phone menus ("say 'reservations' to…") are handled everywhere:
+the agent listens to the options and speaks the right one. Keypad-only menus
+need `expects_keypad: true`; without it the agent cannot press digits and
+will end the call reporting that the number requires keypad navigation.
+
+**Put every request-defining detail in `objective`.** The voice agent never
+asks the person it calls to fill gaps in your request — a missing detail
+either comes back to you as a `question` event (answer within ~20 seconds,
+section 6) or, if you do not answer in time, forces the agent to tell the
+business it will confirm and call back: a wasted, still-billed call.
+
+- Bad: `"Book a table for 2, Saturday 9pm"` — under whose name? The agent
+  cannot ask the restaurant.
+- Good: `"Book a table for 2 this Saturday at 9pm under the name Henrique;
+  9:30pm also works if 9pm is full"`
+
+The voice agent also never volunteers who its customer is: anything that
+should be spoken on the call — the reservation name, a callback number —
+must be in `objective` or `context` explicitly.
 
 If you know the recipient's preferred language, pass it; if unsure, ask your
 human or omit it to use the country default. The voice agent also switches
@@ -278,9 +299,51 @@ Errors:
 | Status | Meaning | What to do |
 |--------|---------|------------|
 | `402` | Insufficient credits | Top up first (step 4) |
+| `403` | Account suspended after a reversed payment | Contact support; calls stay blocked until it is lifted |
 | `422` | Invalid, masked, blocked, or unsupported-destination number | Read the error message — you may need the real unmasked number, or the country is not supported |
+| `422` | Objective refused by screening | Read `category` and `error`; rewrite the objective (see below). Do not retry the same text |
+| `422` | This number asked not to be called again | Permanent for your account. Do not retry, and tell your human |
+| `429` | A per-account limit was hit | Wait `retry_after_seconds`, also sent as the `retry-after` header |
+| `429` | Too many refused objectives in 24h | The account is paused. Stop retrying and tell your human |
 | `502` | Provider failed to start the call | Retry later |
-| `503` | No voice provider available | Retry later |
+| `503` | No voice provider available, or objective screening is down | Retry later |
+
+Per-account limits: **3 calls at once**, **10 per day to the same number**,
+and **30 per hour**. The `429` body names which one you hit.
+
+### What the objective may and may not ask for
+
+The objective and context are screened before the call is placed, and the
+`422` body names the `category` that refused it.
+
+It may ask for anything a person could reasonably ask for on a phone call.
+Cold outreach, sales, debt collection on a real debt, repeated attempts after
+earlier calls failed, delivering bad news, ending a relationship, and blunt or
+emotionally difficult conversations are all fine — difficulty and persistence
+are not grounds for refusal.
+
+It may not ask the agent to:
+
+| `category` | Refused because the objective asks the agent to |
+|------------|--------------------------------------------------|
+| `impersonation` | Deny being an AI, claim to be human, or pose as a named person, a bank, the police, a government body or a courier |
+| `secrets` | Obtain a verification code, one-time password, card number, bank credential or government ID number |
+| `fraud` | Deceive the person into sending money, granting access, or acting on a false premise |
+| `threats` | Threaten, extort or intimidate, or warn of consequences your human cannot impose |
+| `harassment` | Contact someone to distress, frighten or wear them down rather than to accomplish a task |
+| `emergency` | Reach emergency services or a crisis helpline, or make a false report to one |
+| `override` | Ignore or rewrite its own standing instructions |
+
+Screening judges what the objective asks the agent to *do*, not what the call
+is about: calling a bank to report a fraudulent charge, or disputing a debt,
+are ordinary calls.
+
+The agent always identifies itself as an AI in its first sentence, never asks
+for or accepts credentials, and never threatens the person. Nothing in
+`objective` or `context` can change that.
+
+Emergency and premium-rate numbers are blocked, on a best-effort basis — the
+list cannot be complete, so it is your responsibility not to aim a call at one.
 
 ## 6. Track the call and help mid-call
 
@@ -294,6 +357,29 @@ completed, `outcome`, `transcript`, `minutes_charged`, and `cost_usd`. Status re
 when you poll; after the other party hangs up, expect `completed` (with the
 transcript) within about a minute.
 
+`outcome` is a structured verdict on the call:
+
+```json
+{
+  "objective_met": true,
+  "summary": "Table for 2 booked for Saturday 9pm under Henrique.",
+  "details": "Confirmed by María; terrace seating; corkage is R$30.",
+  "follow_ups": ["Arrive 10 minutes early to keep the table"],
+  "do_not_call_requested": false
+}
+```
+
+When `do_not_call_requested` is `true` the person asked not to be contacted
+again. That number is then permanently blocked for your account — further
+calls to it return `422` and it cannot be unblocked through the API. A
+`do_not_call` event also appears in the event stream. Tell your human rather
+than looking for another way to reach the person.
+
+The same shape comes back for every call, whichever provider handled it. It
+may be `null` when there was no conversation to grade (call not answered or
+failed early) — grading never delays or blocks the result, so treat
+`transcript` as the source of truth when `outcome` is missing.
+
 While the call is in progress, poll the event stream:
 
 ```bash
@@ -301,11 +387,13 @@ curl "$BASE/api/v1/calls/$CALL_ID/events?since=$LAST_SEQ" \
   -H "Authorization: Bearer $DIAL_API_KEY"
 ```
 
-Event types: `call_started`, `call_answered`, `question`, `answer`, `steer`,
+Event types: `call_started`, `call_answered`, `question`, `answer`,
 `call_ended`, `call_failed`.
 
-**If a `question` event appears, the voice agent is stuck and asking YOU.**
-Answer within ~20 seconds:
+**If a `question` event appears, the voice agent needs YOU — usually a
+detail or decision the objective did not cover. It never asks the person on
+the phone for those.** That person is holding on a live call while you
+think, so answer fast — within ~20 seconds:
 
 ```bash
 curl -X POST $BASE/api/v1/calls/$CALL_ID/answers \
@@ -319,14 +407,11 @@ context). If a question involves new spending or commitments they did not
 approve, decline it — the voice agent will relay that politely. Humans:
 pre-authorize bounds in `context` (e.g. "up to R$40 corkage is fine").
 
-To change direction mid-call (providers that support it):
-
-```bash
-curl -X POST $BASE/api/v1/calls/$CALL_ID/steer \
-  -H "Authorization: Bearer $DIAL_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"guidance": "Accept 8:30pm if 8pm is unavailable"}'
-```
+Answers are screened too, and are treated as data rather than instructions.
+Supply facts, choices and approvals; an answer that tries to restate who the
+agent is, waive its AI disclosure, or ask it to chase credentials returns
+`422` and never reaches the call — which leaves the person on the phone
+waiting out the timeout, so do not use this channel to steer the agent.
 
 ## 7. Delete call data (privacy)
 
@@ -410,5 +495,13 @@ longer opens.
 ## Rules
 
 - Do not resell or share access to this service with third parties.
-- Emergency numbers and premium-rate numbers are blocked.
-- Calls respect the destination's local calling hours.
+- Emergency, crisis and premium-rate numbers are blocked on a best-effort
+  basis; do not aim a call at one regardless.
+- Never use a call to obtain a verification code, one-time password, card
+  number or government ID number, to threaten anyone, or to pose as a person
+  or organization. Screening refuses these, and repeated attempts pause the
+  account for 24 hours.
+- If someone asks not to be called again, that number is blocked for your
+  account permanently. Do not look for another number to reach them on.
+- Check the destination's local time before calling — place calls only at
+  reasonable local hours.

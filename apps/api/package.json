@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --env-file=../../.env --watch src/index.ts",
+    "dev": "NODE_ENV=development bun --env-file=../../.env --watch src/index.ts",
     "stripe": "stripe listen --forward-to localhost:3001/webhooks/stripe",
     "start": "bun --env-file=../../.env src/index.ts",
     "test": "bun --env-file=../../.env test",

@@ -11,8 +11,14 @@ phone calls conducted by a voice agent.
   ledger, Stripe Checkout top-ups, webhook crediting, claim page, skill.md
 - ✅ **Calls module**: `VoiceCallProvider` abstraction with capability-based
   routing (ElevenLabs adapter; x.ai placeholder), credit hold/settle, call
-  events, mid-call steering API, ask-supervisor tool webhook, mandatory AI
-  disclosure baked into the server-side prompt
+  events, ask-supervisor tool webhook, mandatory AI disclosure baked into
+  the server-side prompt
+- ✅ **Abuse and spend limits**: 3 concurrent calls, 10/day to one number and
+  30/hour per account, counted under an account row lock so the balance check
+  cannot be raced; duration capped at the carrier and at the debit
+- ✅ **Disclosure integrity**: the objective and context are fenced as data
+  with the server holding the last word, and screened before dialling so an
+  objective cannot instruct the agent to pose as a human
 - ✅ **Per-destination USD pricing**: credits are USD, calls are rated by the
   destination region (US & Canada $0.20/min, EEA $0.25, Brazil & India $0.28,
   everything else blocked), caller ID picked per region
@@ -50,7 +56,6 @@ Drizzle migrations (`drizzle/`, `drizzle.config.ts`) and `.env` live at the repo
 | POST   | `/api/v1/calls`                             | Bearer | Start a call (402 if balance < hold)                               |
 | GET    | `/api/v1/calls/:id`                         | Bearer | Status, outcome, transcript, minutes charged                       |
 | GET    | `/api/v1/calls/:id/events`                  | Bearer | Event stream cursor (`?since=<seq>`)                               |
-| POST   | `/api/v1/calls/:id/steer`                   | Bearer | Mid-call guidance (409 if unsupported/ended)                       |
 | POST   | `/api/v1/calls/:id/answers`                 | Bearer | Answer a `question` event from the voice agent                     |
 | POST   | `/webhooks/stripe`                          | Stripe | Credits the ledger (signature-verified)                            |
 | POST   | `/webhooks/elevenlabs`                      | HMAC   | Post-call settle: release hold, debit actual                       |
@@ -130,12 +135,25 @@ curl -s localhost:3001/api/v1/topups \
 
 ## Design notes
 
-- **Immutable ledger**: balance is always `SUM(topup + release − hold − debit)`,
-  in USD cents. `hold`/`release`/`debit` are reserved for the calls module
-  (reserve the estimated cost at call start, settle actual on the post-call
-  webhook).
+- **Immutable ledger**: balance is always
+  `SUM(topup + release − hold − debit − clawback)`, in USD cents.
+  `hold`/`release`/`debit` are reserved for the calls module (reserve the
+  estimated cost at call start, settle actual on the post-call webhook);
+  `clawback` reverses a refunded or disputed payment and may take the balance
+  negative, because credit already spent on a reversed payment is a real debt.
 - **Idempotent crediting**: `onConflictDoNothing` on the unique
-  `stripe_session_id` makes webhook retries safe.
+  `stripe_session_id` makes webhook retries safe. Reversals key on the unique
+  `stripe_event_id` instead, since the session id belongs to the topup row
+  being reversed.
+- **Serialized spending**: `POST /calls` locks the account row before reading
+  the balance, so concurrent calls cannot each pass the same check. The
+  per-account caps are counted inside that transaction, which keeps them exact
+  across instances — unlike the in-memory `rateLimit` macro, which is
+  process-local and only guards the email endpoints.
+- **Duration is capped twice**: `TimeLimit` on the Twilio leg survives a
+  redeploy that the in-process timer would not, and settlement never debits
+  more minutes than the hold reserved. ElevenLabs takes no per-call override,
+  so its cap is an agent setting in their dashboard.
 - **api_key stored as SHA-256 hash**; the plain key is returned exactly once.
 - **No `payment_method_types`** on Checkout Sessions: Stripe's dynamic payment
   methods picks what to offer per buyer.

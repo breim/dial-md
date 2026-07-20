@@ -73,6 +73,15 @@ export const claimRoutes = new Elysia()
   .post(
     '/api/v1/claim/:token/checkout',
     async ({ params, body, status }) => {
+      // This is the path the claim page actually sells through, so leaving it
+      // ungated let the kill switch stop agents while humans kept buying.
+      if (config.killSwitch) {
+        return status(503, {
+          error:
+            'Top-ups are temporarily paused by the operator. Try again later.'
+        })
+      }
+
       const account = await AccountService.findByClaimToken(params.token)
 
       if (!account) {

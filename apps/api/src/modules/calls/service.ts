@@ -1,9 +1,12 @@
-import { and, asc, eq, gt, isNull, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 
 import { db } from '@/db/client'
-import { callEvents, calls } from '@/db/schema'
+import { accounts, callEvents, calls } from '@/db/schema'
 import type { Account } from '@/modules/accounts/service'
+import { assertWithinCallLimits, suppressNumber } from '@/modules/calls/limits'
+import { gradeCall } from '@/modules/calls/outcome'
 import type {
+  CallOutcome,
   ProviderCallStatus,
   StartCallInput
 } from '@/modules/calls/provider'
@@ -15,7 +18,9 @@ import { Ledger } from '@/modules/credits/ledger'
 export type Call = typeof calls.$inferSelect
 export type CallEvent = typeof callEvents.$inferSelect
 
-export type CreateCallInput = Omit<StartCallInput, 'callId'>
+export type CreateCallInput = Omit<StartCallInput, 'callId'> & {
+  expectsKeypad?: boolean
+}
 
 export class InsufficientCreditsError extends Error {}
 
@@ -25,13 +30,17 @@ interface SettleInput {
   providerCallId: string
   durationSecs: number
   transcript?: unknown
-  outcome?: unknown
+  outcome?: CallOutcome
 }
 
 const ANSWER_POLL_INTERVAL_MS = 1_000
 const RECONCILE_THROTTLE_MS = 15_000
 const SWEEP_MIN_AGE_MS = 60_000
 const ZOMBIE_GRACE_MS = 10 * 60_000
+// Generous next to a startCall round trip: the only rows this catches are
+// those whose process died mid-dial, and reclaiming one early would release
+// the hold of a call that is about to connect.
+const QUEUED_GRACE_MS = 5 * 60_000
 const CALL_DATA_RETENTION_MS = 365 * 24 * 60 * 60_000
 const SCRUB_PLACEHOLDER = '[deleted]'
 
@@ -43,18 +52,36 @@ const usdCents = (minutes: number, region: Region) =>
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
 export abstract class CallService {
-  static async create(account: Account, input: CreateCallInput): Promise<Call> {
-    const provider = providerRegistry.pick(input.language, input.region)
+  static async create(
+    account: Account,
+    { expectsKeypad, ...input }: CreateCallInput
+  ): Promise<Call> {
+    const provider = providerRegistry.pick(input.language, input.region, {
+      dtmf: expectsKeypad
+    })
 
     if (!provider) {
       throw new NoProviderError(
-        `No voice provider available for ${input.language} calls to this destination`
+        expectsKeypad
+          ? `No keypad-capable voice provider available for ${input.language} calls to this destination — keypad menus are currently supported in pt, en and es`
+          : `No voice provider available for ${input.language} calls to this destination`
       )
     }
 
     const holdCents = usdCents(input.maxDurationMinutes, input.region)
 
     const call = await db.transaction(async tx => {
+      // Balance is a SUM over ledger_entry, so there is no row to lock and a
+      // concurrent create would read the same balance and take a second hold.
+      // Locking the account row serializes every create for this account.
+      await tx
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.id, account.id))
+        .for('update')
+
+      await assertWithinCallLimits(tx, account.id, input.toNumber)
+
       const balance = await Ledger.balance(account.id, tx)
 
       if (balance < holdCents) {
@@ -143,30 +170,57 @@ export abstract class CallService {
     return event
   }
 
-  static async steer(call: Call, guidance: string) {
-    const provider = providerRegistry.get(call.provider)
+  static async settle(input: SettleInput): Promise<Call | null> {
+    const settled = await CallService.persistSettlement(input)
 
-    if (!provider?.steer || !call.providerCallId) {
-      return false
-    }
-
-    await provider.steer(call.providerCallId, guidance)
-    await CallService.emit(call.id, 'steer', { guidance })
-
-    return true
+    return settled && CallService.grade(settled)
   }
 
-  static async settle(input: SettleInput): Promise<Call | null> {
-    const minutesCharged = Math.max(1, Math.ceil(input.durationSecs / 60))
+  // Outside the settlement transaction on purpose: grading is a network
+  // call and must never hold the row lock open.
+  private static async grade(call: Call): Promise<Call> {
+    const graded = call.outcome ? call : await CallService.persistGrade(call)
+    const outcome = graded.outcome as CallOutcome | null
+
+    // Best-effort, like grading itself: a provider outage leaves the outcome
+    // null and the opt-out undetected. The per-number daily cap is what still
+    // bounds the damage when that happens.
+    if (outcome?.do_not_call_requested) {
+      await suppressNumber(graded.accountId, graded.toNumber, graded.id)
+      await CallService.emitOnce(graded.id, 'do_not_call')
+    }
+
+    return graded
+  }
+
+  private static async persistGrade(call: Call): Promise<Call> {
+    const outcome = await gradeCall(call)
+
+    if (!outcome) {
+      return call
+    }
+
+    await db.update(calls).set({ outcome }).where(eq(calls.id, call.id))
+
+    return { ...call, outcome }
+  }
+
+  private static async persistSettlement(
+    input: SettleInput
+  ): Promise<Call | null> {
+    const billableMinutes = Math.max(1, Math.ceil(input.durationSecs / 60))
 
     return db.transaction(async tx => {
+      // Conditional spreads: an absent field must not erase a transcript or
+      // outcome already persisted while the call was live.
       const [settled] = await tx
         .update(calls)
         .set({
           status: 'completed',
-          minutesCharged,
-          transcript: input.transcript ?? null,
-          outcome: input.outcome ?? null,
+          ...(input.transcript !== undefined && {
+            transcript: input.transcript
+          }),
+          ...(input.outcome !== undefined && { outcome: input.outcome }),
           endedAt: new Date()
         })
         .where(
@@ -182,11 +236,18 @@ export abstract class CallService {
         return null
       }
 
+      // Never debit past the hold. Only the xAI leg carries a carrier-side
+      // TimeLimit; an ElevenLabs overrun would otherwise settle for more than
+      // was reserved and push the balance negative.
+      const minutesCharged = Math.min(
+        billableMinutes,
+        settled.maxDurationMinutes
+      )
       const costUsdCents = usdCents(minutesCharged, settled.region)
 
       await tx
         .update(calls)
-        .set({ costUsdCents })
+        .set({ minutesCharged, costUsdCents })
         .where(eq(calls.id, settled.id))
 
       await Ledger.add(
@@ -208,7 +269,7 @@ export abstract class CallService {
         payload: { minutesCharged, costUsdCents }
       })
 
-      return { ...settled, costUsdCents }
+      return { ...settled, minutesCharged, costUsdCents }
     })
   }
 
@@ -217,7 +278,12 @@ export abstract class CallService {
       const [failed] = await tx
         .update(calls)
         .set({ status: 'failed', endedAt: new Date() })
-        .where(and(eq(calls.id, callId), eq(calls.status, 'in_progress')))
+        .where(
+          and(
+            eq(calls.id, callId),
+            inArray(calls.status, ['queued', 'in_progress'])
+          )
+        )
         .returning()
 
       if (!failed) {
@@ -351,6 +417,21 @@ export abstract class CallService {
 
     for (const call of stale) {
       await CallService.reconcile(call)
+    }
+  }
+
+  // The hold commits before startCall returns, so a process that dies in that
+  // window leaves a queued row holding credit that nothing else reclaims:
+  // reconcile, fail and the in-progress sweep all keyed on in_progress.
+  static async sweepQueuedCalls() {
+    const cutoff = new Date(Date.now() - QUEUED_GRACE_MS)
+    const stranded = await db
+      .select({ id: calls.id })
+      .from(calls)
+      .where(and(eq(calls.status, 'queued'), lt(calls.createdAt, cutoff)))
+
+    for (const { id } of stranded) {
+      await CallService.fail(id, 'never_started')
     }
   }
 

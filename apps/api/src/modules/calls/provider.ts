@@ -13,8 +13,16 @@ export interface StartCallInput {
 export interface ProviderCapabilities {
   languages: string[]
   supportedRegions: Region[]
-  steering: boolean
+  dtmf: boolean
   costPerMinuteUsd: number
+}
+
+export interface CallOutcome {
+  objective_met: boolean
+  summary: string
+  details: string
+  follow_ups: string[]
+  do_not_call_requested: boolean
 }
 
 export interface ProviderCallStatus {
@@ -22,7 +30,7 @@ export interface ProviderCallStatus {
   answered: boolean
   durationSecs?: number
   transcript?: unknown
-  outcome?: unknown
+  outcome?: CallOutcome
 }
 
 export interface VoiceCallProvider {
@@ -30,6 +38,5 @@ export interface VoiceCallProvider {
   readonly capabilities: ProviderCapabilities
   startCall(input: StartCallInput): Promise<{ providerCallId: string }>
   getStatus?(providerCallId: string): Promise<ProviderCallStatus>
-  steer?(providerCallId: string, guidance: string): Promise<void>
   endCall?(providerCallId: string): Promise<void>
 }
