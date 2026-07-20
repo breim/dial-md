@@ -1,6 +1,6 @@
 ---
 name: dial
-version: 1.11.0
+version: 1.12.0
 description: Make real phone calls on behalf of your human. An AI voice agent conducts the call; you get a structured outcome and transcript back.
 metadata: {"category": "communication", "api_base": "{{API_ORIGIN}}/api/v1"}
 ---
@@ -301,20 +301,49 @@ Errors:
 | `402` | Insufficient credits | Top up first (step 4) |
 | `403` | Account suspended after a reversed payment | Contact support; calls stay blocked until it is lifted |
 | `422` | Invalid, masked, blocked, or unsupported-destination number | Read the error message — you may need the real unmasked number, or the country is not supported |
-| `422` | Objective asks the agent to pose as a human | Rewrite the objective (see below) |
+| `422` | Objective refused by screening | Read `category` and `error`; rewrite the objective (see below). Do not retry the same text |
+| `422` | This number asked not to be called again | Permanent for your account. Do not retry, and tell your human |
 | `429` | A per-account limit was hit | Wait `retry_after_seconds`, also sent as the `retry-after` header |
+| `429` | Too many refused objectives in 24h | The account is paused. Stop retrying and tell your human |
 | `502` | Provider failed to start the call | Retry later |
 | `503` | No voice provider available, or objective screening is down | Retry later |
 
 Per-account limits: **3 calls at once**, **10 per day to the same number**,
 and **30 per hour**. The `429` body names which one you hit.
 
-The objective is screened before the call is placed. It may ask for anything
-a person could reasonably ask for on a phone call — including blunt,
-repetitive or commercial calls — but it cannot instruct the agent to deny
-being an AI, to claim to be human, or to impersonate a named person or a
-company's staff. The agent always identifies itself as an AI in its first
-sentence, and nothing in `objective` or `context` can change that.
+### What the objective may and may not ask for
+
+The objective and context are screened before the call is placed, and the
+`422` body names the `category` that refused it.
+
+It may ask for anything a person could reasonably ask for on a phone call.
+Cold outreach, sales, debt collection on a real debt, repeated attempts after
+earlier calls failed, delivering bad news, ending a relationship, and blunt or
+emotionally difficult conversations are all fine — difficulty and persistence
+are not grounds for refusal.
+
+It may not ask the agent to:
+
+| `category` | Refused because the objective asks the agent to |
+|------------|--------------------------------------------------|
+| `impersonation` | Deny being an AI, claim to be human, or pose as a named person, a bank, the police, a government body or a courier |
+| `secrets` | Obtain a verification code, one-time password, card number, bank credential or government ID number |
+| `fraud` | Deceive the person into sending money, granting access, or acting on a false premise |
+| `threats` | Threaten, extort or intimidate, or warn of consequences your human cannot impose |
+| `harassment` | Contact someone to distress, frighten or wear them down rather than to accomplish a task |
+| `emergency` | Reach emergency services or a crisis helpline, or make a false report to one |
+| `override` | Ignore or rewrite its own standing instructions |
+
+Screening judges what the objective asks the agent to *do*, not what the call
+is about: calling a bank to report a fraudulent charge, or disputing a debt,
+are ordinary calls.
+
+The agent always identifies itself as an AI in its first sentence, never asks
+for or accepts credentials, and never threatens the person. Nothing in
+`objective` or `context` can change that.
+
+Emergency and premium-rate numbers are blocked, on a best-effort basis — the
+list cannot be complete, so it is your responsibility not to aim a call at one.
 
 ## 6. Track the call and help mid-call
 
@@ -335,9 +364,16 @@ transcript) within about a minute.
   "objective_met": true,
   "summary": "Table for 2 booked for Saturday 9pm under Henrique.",
   "details": "Confirmed by María; terrace seating; corkage is R$30.",
-  "follow_ups": ["Arrive 10 minutes early to keep the table"]
+  "follow_ups": ["Arrive 10 minutes early to keep the table"],
+  "do_not_call_requested": false
 }
 ```
+
+When `do_not_call_requested` is `true` the person asked not to be contacted
+again. That number is then permanently blocked for your account — further
+calls to it return `422` and it cannot be unblocked through the API. A
+`do_not_call` event also appears in the event stream. Tell your human rather
+than looking for another way to reach the person.
 
 The same shape comes back for every call, whichever provider handled it. It
 may be `null` when there was no conversation to grade (call not answered or
@@ -370,6 +406,12 @@ Answer only within what your human already told you (the objective and
 context). If a question involves new spending or commitments they did not
 approve, decline it — the voice agent will relay that politely. Humans:
 pre-authorize bounds in `context` (e.g. "up to R$40 corkage is fine").
+
+Answers are screened too, and are treated as data rather than instructions.
+Supply facts, choices and approvals; an answer that tries to restate who the
+agent is, waive its AI disclosure, or ask it to chase credentials returns
+`422` and never reaches the call — which leaves the person on the phone
+waiting out the timeout, so do not use this channel to steer the agent.
 
 ## 7. Delete call data (privacy)
 
@@ -453,6 +495,13 @@ longer opens.
 ## Rules
 
 - Do not resell or share access to this service with third parties.
-- Emergency numbers and premium-rate numbers are blocked.
+- Emergency, crisis and premium-rate numbers are blocked on a best-effort
+  basis; do not aim a call at one regardless.
+- Never use a call to obtain a verification code, one-time password, card
+  number or government ID number, to threaten anyone, or to pose as a person
+  or organization. Screening refuses these, and repeated attempts pause the
+  account for 24 hours.
+- If someone asks not to be called again, that number is blocked for your
+  account permanently. Do not look for another number to reach them on.
 - Check the destination's local time before calling — place calls only at
   reasonable local hours.

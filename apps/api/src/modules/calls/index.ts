@@ -1,15 +1,22 @@
 import { Elysia, t } from 'elysia'
 
 import { config } from '@/config'
-import { CallLimitError } from '@/modules/calls/limits'
+import {
+  CallLimitError,
+  NumberSuppressedError,
+  assertNotInScreeningCooldown,
+  assertNumberNotSuppressed,
+  recordScreeningRejection
+} from '@/modules/calls/limits'
 import {
   ObjectiveRejectedError,
   ScreenUnavailableError,
+  screenAnswer,
   screenObjective
 } from '@/modules/calls/screen'
 import {
-  BLOCKED_PREFIXES,
   defaultLanguageFor,
+  isBlockedDestination,
   resolveRegion
 } from '@/modules/calls/regions'
 import type { Call } from '@/modules/calls/service'
@@ -36,6 +43,54 @@ const callResource = (call: Call) => ({
   created_at: call.createdAt,
   ended_at: call.endedAt
 })
+
+function mapCreateCallError(error: unknown): {
+  code: number
+  body: Record<string, unknown>
+} {
+  if (error instanceof ObjectiveRejectedError) {
+    return {
+      code: 422,
+      body: { error: error.message, category: error.category }
+    }
+  }
+
+  if (error instanceof NumberSuppressedError) {
+    return { code: 422, body: { error: error.message } }
+  }
+
+  if (error instanceof CallLimitError) {
+    return {
+      code: 429,
+      body: {
+        error: error.message,
+        retry_after_seconds: error.retryAfterSeconds
+      }
+    }
+  }
+
+  if (error instanceof InsufficientCreditsError) {
+    return {
+      code: 402,
+      body: {
+        error: error.message,
+        action: 'Top up via POST /api/v1/topups and retry'
+      }
+    }
+  }
+
+  if (
+    error instanceof ScreenUnavailableError ||
+    error instanceof NoProviderError
+  ) {
+    return { code: 503, body: { error: error.message } }
+  }
+
+  return {
+    code: 502,
+    body: { error: 'Voice provider failed to start the call' }
+  }
+}
 
 const createCallBody = t.Object({
   to_number: t.String({
@@ -65,7 +120,7 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
         })
       }
 
-      if (BLOCKED_PREFIXES.some(prefix => body.to_number.startsWith(prefix))) {
+      if (isBlockedDestination(body.to_number)) {
         return status(422, { error: 'This destination number is blocked' })
       }
 
@@ -79,6 +134,10 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
       }
 
       try {
+        // Both run before screening so a number that can no longer be called,
+        // and an account already in cooldown, never cost a screening call.
+        await assertNumberNotSuppressed(account.id, body.to_number)
+        await assertNotInScreeningCooldown(account.id)
         await screenObjective(body.objective, body.context)
 
         const call = await CallService.create(account, {
@@ -100,34 +159,16 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
         })
       } catch (error) {
         if (error instanceof ObjectiveRejectedError) {
-          return status(422, { error: error.message })
-        }
-
-        if (error instanceof ScreenUnavailableError) {
-          return status(503, { error: error.message })
+          await recordScreeningRejection(account.id, error.category)
         }
 
         if (error instanceof CallLimitError) {
           set.headers['retry-after'] = String(error.retryAfterSeconds)
-
-          return status(429, {
-            error: error.message,
-            retry_after_seconds: error.retryAfterSeconds
-          })
         }
 
-        if (error instanceof InsufficientCreditsError) {
-          return status(402, {
-            error: error.message,
-            action: 'Top up via POST /api/v1/topups and retry'
-          })
-        }
+        const { code, body } = mapCreateCallError(error)
 
-        if (error instanceof NoProviderError) {
-          return status(503, { error: error.message })
-        }
-
-        return status(502, { error: 'Voice provider failed to start the call' })
+        return status(code, body)
       }
     },
     {
@@ -212,6 +253,29 @@ export const callRoutes = new Elysia({ prefix: '/api/v1' })
 
       if (!call) {
         return status(404, { error: 'Call not found' })
+      }
+
+      // Screened here rather than in askSupervisor: the voice agent is waiting
+      // on a live call with a 20s budget, and a rejected answer simply never
+      // becomes an event — the call falls back to NO_ANSWER_FALLBACK, which is
+      // already the safe path for a supervisor who did not reply.
+      try {
+        await screenAnswer(body.answer)
+      } catch (error) {
+        if (error instanceof ObjectiveRejectedError) {
+          await recordScreeningRejection(account.id, error.category)
+
+          return status(422, {
+            error: error.message,
+            category: error.category
+          })
+        }
+
+        if (error instanceof ScreenUnavailableError) {
+          return status(503, { error: error.message })
+        }
+
+        throw error
       }
 
       const event = await CallService.emit(call.id, 'answer', {

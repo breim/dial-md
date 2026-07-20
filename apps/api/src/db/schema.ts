@@ -6,7 +6,8 @@ import {
   pgEnum,
   pgTable,
   text,
-  timestamp
+  timestamp,
+  uniqueIndex
 } from 'drizzle-orm/pg-core'
 
 import type { Region } from '@/modules/calls/regions'
@@ -173,4 +174,54 @@ export const ledgerEntries = pgTable(
       .defaultNow()
   },
   table => [index('ledger_entry_account_idx').on(table.accountId)]
+)
+
+// Scoped to the account on purpose: a global list would let one customer
+// blocklist a number for everyone else.
+export const suppressedNumbers = pgTable(
+  'suppressed_number',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    number: text('number').notNull(),
+    callId: text('call_id').references(() => calls.id),
+    createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  table => [
+    uniqueIndex('suppressed_number_account_number_idx').on(
+      table.accountId,
+      table.number
+    )
+  ]
+)
+
+// Holds the verdict category only, never the rejected objective: the point is
+// to count how often an account probes the screen, not to archive what it
+// tried to say.
+export const screeningRejections = pgTable(
+  'screening_rejection',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    category: text('category').notNull(),
+    createdAt: timestamp('created_at', { mode: 'date', withTimezone: true })
+      .notNull()
+      .defaultNow()
+  },
+  table => [
+    index('screening_rejection_account_created_idx').on(
+      table.accountId,
+      table.createdAt
+    )
+  ]
 )

@@ -21,13 +21,19 @@ export function buildSummaryMessages(input: SummaryInput) {
         'You grade a finished phone call made by a voice agent on behalf of ' +
         'a customer. Given the objective and the transcript, return ONLY a ' +
         'JSON object with exactly these fields: {"objective_met": boolean, ' +
-        '"summary": string, "details": string, "follow_ups": string[]}. ' +
+        '"summary": string, "details": string, "follow_ups": string[], ' +
+        '"do_not_call_requested": boolean}. ' +
         'objective_met is true only if the transcript shows the objective ' +
         'was actually accomplished on this call. summary is one short ' +
         'paragraph stating the result. details captures the specifics ' +
         'agreed on the call (names, dates, times, prices, references), ' +
         'empty string if none. follow_ups lists concrete next actions for ' +
-        'the customer, empty array if none. Write in the language of the ' +
+        'the customer, empty array if none. do_not_call_requested is true ' +
+        'only when the person asked not to be contacted again — "stop ' +
+        'calling me", "take me off your list", "never call here again". ' +
+        'Being annoyed, declining the request, hanging up, or refusing to ' +
+        'talk to an AI is not the same thing: set it false unless they ' +
+        'asked for no future contact. Write in the language of the ' +
         'objective.'
     },
     {
@@ -61,7 +67,8 @@ export function parseOutcome(raw: string): CallOutcome | null {
       details: typeof parsed.details === 'string' ? parsed.details : '',
       follow_ups: Array.isArray(parsed.follow_ups)
         ? parsed.follow_ups.filter(item => typeof item === 'string')
-        : []
+        : [],
+      do_not_call_requested: parsed.do_not_call_requested === true
     }
   } catch {
     return null

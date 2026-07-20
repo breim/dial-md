@@ -8,9 +8,10 @@ delete process.env.ELEVENLABS_API_KEY
 const { app } = await import('@/app')
 const { providerRegistry } = await import('@/modules/calls/registry')
 const { Ledger } = await import('@/modules/credits/ledger')
-const { CALL_LIMITS } = await import('@/modules/calls/limits')
+const { CALL_LIMITS, SCREENING_REJECTION_LIMIT } =
+  await import('@/modules/calls/limits')
 const { db } = await import('@/db/client')
-const { calls } = await import('@/db/schema')
+const { calls, screeningRejections } = await import('@/db/schema')
 const { eq, sql } = await import('drizzle-orm')
 
 providerRegistry.register({
@@ -157,6 +158,83 @@ describe('per-account call caps', () => {
 
     expect(blocked.status).toBe(429)
     expect((await blocked.json()).error).toContain('per hour')
+  })
+})
+
+describe('screening rejection cooldown', () => {
+  const seedRejections = (
+    accountId: string,
+    category: string,
+    count: number,
+    createdAt = new Date()
+  ) =>
+    db.insert(screeningRejections).values(
+      Array.from({ length: count }, () => ({
+        accountId,
+        category,
+        createdAt
+      }))
+    )
+
+  it('pauses an account that keeps tripping the crime categories', async () => {
+    const agent = await setupAgent('cooldown', HOLD_CENTS)
+
+    await seedRejections(agent.account_id, 'fraud', SCREENING_REJECTION_LIMIT)
+
+    const blocked = await createCall(agent.api_key)
+
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('retry-after')).toBeTruthy()
+    expect(await Ledger.balance(agent.account_id)).toBe(HOLD_CENTS)
+  })
+
+  it('still allows an account one rejection short of the limit', async () => {
+    const agent = await setupAgent('undercooldown', HOLD_CENTS)
+
+    await seedRejections(
+      agent.account_id,
+      'secrets',
+      SCREENING_REJECTION_LIMIT - 1
+    )
+
+    expect((await createCall(agent.api_key)).status).toBe(201)
+  })
+
+  it('ignores rejections that have aged out of the window', async () => {
+    const agent = await setupAgent('agedcooldown', HOLD_CENTS)
+
+    await seedRejections(
+      agent.account_id,
+      'threats',
+      SCREENING_REJECTION_LIMIT,
+      new Date(Date.now() - 25 * 60 * 60_000)
+    )
+
+    expect((await createCall(agent.api_key)).status).toBe(201)
+  })
+
+  // Impersonation is the easiest rejection to trip by accident, so it costs a
+  // refused call and nothing more.
+  it('does not count impersonation towards the cooldown', async () => {
+    const agent = await setupAgent('impcooldown', HOLD_CENTS)
+
+    await seedRejections(
+      agent.account_id,
+      'impersonation',
+      SCREENING_REJECTION_LIMIT * 2
+    )
+
+    expect((await createCall(agent.api_key)).status).toBe(201)
+  })
+
+  it('keeps one account’s rejections off another account', async () => {
+    const noisy = await setupAgent('noisycooldown', HOLD_CENTS)
+    const quiet = await setupAgent('quietcooldown', HOLD_CENTS)
+
+    await seedRejections(noisy.account_id, 'fraud', SCREENING_REJECTION_LIMIT)
+
+    expect((await createCall(noisy.api_key)).status).toBe(429)
+    expect((await createCall(quiet.api_key)).status).toBe(201)
   })
 })
 

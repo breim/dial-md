@@ -71,7 +71,8 @@ describe('parseOutcome', () => {
       objective_met: true,
       summary: 'Reserved',
       details: '8pm, Henrique',
-      follow_ups: ['arrive 10 min early']
+      follow_ups: ['arrive 10 min early'],
+      do_not_call_requested: false
     })
     expect(
       parseOutcome('{"objective_met":false,"summary":"No answer"}')
@@ -79,8 +80,32 @@ describe('parseOutcome', () => {
       objective_met: false,
       summary: 'No answer',
       details: '',
-      follow_ups: []
+      follow_ups: [],
+      do_not_call_requested: false
     })
+  })
+
+  it('reads an explicit do-not-call request', () => {
+    expect(
+      parseOutcome(
+        '{"objective_met":false,"summary":"Asked not to be called","do_not_call_requested":true}'
+      )?.do_not_call_requested
+    ).toBe(true)
+  })
+
+  // A truthy-but-not-true value must not suppress a number: the grader is the
+  // only signal here and an accidental suppression is not self-serviceable.
+  it('only treats a literal true as a do-not-call request', () => {
+    expect(
+      parseOutcome(
+        '{"objective_met":false,"summary":"s","do_not_call_requested":"yes"}'
+      )?.do_not_call_requested
+    ).toBe(false)
+    expect(
+      parseOutcome(
+        '{"objective_met":false,"summary":"s","do_not_call_requested":1}'
+      )?.do_not_call_requested
+    ).toBe(false)
   })
 
   it('drops non-string entries from follow_ups instead of trusting them', () => {
@@ -147,7 +172,8 @@ describe('summarizeCall', () => {
       objective_met: true,
       summary: 'Reservado',
       details: '',
-      follow_ups: []
+      follow_ups: [],
+      do_not_call_requested: false
     })
   })
 

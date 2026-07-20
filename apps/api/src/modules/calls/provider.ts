@@ -22,6 +22,7 @@ export interface CallOutcome {
   summary: string
   details: string
   follow_ups: string[]
+  do_not_call_requested: boolean
 }
 
 export interface ProviderCallStatus {

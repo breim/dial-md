@@ -3,7 +3,7 @@ import { and, asc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { accounts, callEvents, calls } from '@/db/schema'
 import type { Account } from '@/modules/accounts/service'
-import { assertWithinCallLimits } from '@/modules/calls/limits'
+import { assertWithinCallLimits, suppressNumber } from '@/modules/calls/limits'
 import { gradeCall } from '@/modules/calls/outcome'
 import type {
   CallOutcome,
@@ -179,10 +179,21 @@ export abstract class CallService {
   // Outside the settlement transaction on purpose: grading is a network
   // call and must never hold the row lock open.
   private static async grade(call: Call): Promise<Call> {
-    if (call.outcome) {
-      return call
+    const graded = call.outcome ? call : await CallService.persistGrade(call)
+    const outcome = graded.outcome as CallOutcome | null
+
+    // Best-effort, like grading itself: a provider outage leaves the outcome
+    // null and the opt-out undetected. The per-number daily cap is what still
+    // bounds the damage when that happens.
+    if (outcome?.do_not_call_requested) {
+      await suppressNumber(graded.accountId, graded.toNumber, graded.id)
+      await CallService.emitOnce(graded.id, 'do_not_call')
     }
 
+    return graded
+  }
+
+  private static async persistGrade(call: Call): Promise<Call> {
     const outcome = await gradeCall(call)
 
     if (!outcome) {

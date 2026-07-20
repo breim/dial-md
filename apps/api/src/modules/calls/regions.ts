@@ -1,3 +1,5 @@
+import { config } from '@/config'
+
 export type Region = 'us' | 'eu' | 'br' | 'in'
 
 export const RATE_USD_CENTS_PER_MINUTE: Record<Region, number> = {
@@ -13,7 +15,72 @@ export const configuredRegions = (
   byRegion: Partial<Record<Region, string | undefined>>
 ): Region[] => REGIONS.filter(region => Boolean(byRegion[region]))
 
-export const BLOCKED_PREFIXES = ['+55900', '+550900', '+1900', '+1976']
+// N11 codes (211 information, 311 municipal, 911 emergency…) are not
+// assignable NANP area codes, so blocking them costs no legitimate traffic
+// and stops "+12115551234" reaching a service the short code also reaches.
+// 988 is reserved for the crisis line and is likewise never an area code.
+const N11_AREA_CODE_PREFIXES = [
+  '+1211',
+  '+1311',
+  '+1411',
+  '+1511',
+  '+1611',
+  '+1711',
+  '+1811',
+  '+1911',
+  '+1988'
+]
+
+export const BLOCKED_PREFIXES = [
+  '+55900',
+  '+550900',
+  '+1900',
+  '+1976',
+  ...N11_AREA_CODE_PREFIXES
+]
+
+// Emergency and crisis lines reachable as full E.164 numbers. Short codes
+// (911, 112, 190, 999, 188, 116123) need no entry here — the route's E.164
+// pattern requires 8 digits minimum, so they cannot be dialled at all; the
+// tests assert that rather than leaving it to a regex side effect.
+//
+// Best-effort and deliberately incomplete: no list of every crisis and
+// non-emergency line across four regions stays accurate, and nothing here
+// syncs. It removes the obvious targets, it does not make the class safe.
+export const BLOCKED_NUMBERS = new Set([
+  '+18002221222',
+  '+18002738255',
+  '+18007997233',
+  '+18006624357',
+  '+18004224453',
+  '+18664887386',
+  '+498001110111',
+  '+33972394050',
+  '+34717003717',
+  '+390223272327',
+  '+919999666555'
+])
+
+// An agent dialling the service's own inbound number bridges a call into
+// itself and bills the account for both legs until the duration cap fires.
+// ElevenLabs numbers are configured as opaque ids, so they cannot be matched
+// here — only the Twilio and xAI legs can.
+export function isBlockedNumber(
+  toNumber: string,
+  platformNumbers: readonly (string | undefined)[]
+): boolean {
+  return (
+    BLOCKED_PREFIXES.some(prefix => toNumber.startsWith(prefix)) ||
+    BLOCKED_NUMBERS.has(toNumber) ||
+    platformNumbers.includes(toNumber)
+  )
+}
+
+export const isBlockedDestination = (toNumber: string) =>
+  isBlockedNumber(toNumber, [
+    config.xai.sipNumber,
+    ...Object.values(config.twilio.fromNumbers)
+  ])
 
 const EEA_DIAL_CODES = [
   '+30',

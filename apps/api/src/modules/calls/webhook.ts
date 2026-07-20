@@ -10,8 +10,11 @@ import { askSupervisor } from '@/modules/calls/supervisor'
 function verifySignature(body: string, header: string | undefined) {
   const secret = config.elevenlabs.webhookSecret
 
+  // Unsigned requests are accepted only outside production. This endpoint
+  // settles calls and reaches askSupervisor, so an open door here would let
+  // anyone forge a settlement or speak into a live call.
   if (!secret) {
-    return true
+    return process.env.NODE_ENV !== 'production'
   }
 
   if (!header) {
