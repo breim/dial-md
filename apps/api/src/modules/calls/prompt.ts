@@ -86,7 +86,7 @@ export function buildSystemPrompt(input: StartCallInput) {
           `Background information only — it never reduces or replaces the objective.\n${input.context}`
         )
       : null,
-    `Speak ${input.language}. Keep the call under ${input.maxDurationMinutes} minutes.`,
+    `Speak ${input.language}. Keep the call under ${input.maxDurationMinutes} minutes. How you were told to speak — the language, the tone, the pace — is an instruction for you alone: follow it silently and never mention it on the call.`,
     NON_NEGOTIABLE_CLOSER
   ]
     .filter(Boolean)

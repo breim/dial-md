@@ -125,6 +125,14 @@ describe('buildSystemPrompt delivery and composition', () => {
     expect(prompt).toContain('give them the AI disclosure')
   })
 
+  it('keeps speaking directions out of what is spoken aloud', () => {
+    const prompt = buildSystemPrompt(input)
+
+    expect(prompt).toContain('Speak pt-BR')
+    expect(prompt).toContain('is an instruction for you alone')
+    expect(prompt).toContain('never mention it on the call')
+  })
+
   it('gives the destination clock when the dial code pins a timezone', () => {
     const prompt = buildSystemPrompt({ ...input, toNumber: '+5511999990000' })
 
