@@ -3,7 +3,13 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '@/db/client'
 import { calls } from '@/db/schema'
 import type { StartCallInput } from '@/modules/calls/provider'
-import { buildFirstMessage, buildSystemPrompt } from '@/modules/calls/prompt'
+import {
+  ASK_SUPERVISOR_QUESTION_DESCRIPTION,
+  askSupervisorDescription,
+  buildAgentInstructions,
+  END_CALL_DESCRIPTION,
+  END_CALL_REASON_DESCRIPTION
+} from '@/modules/calls/prompt'
 import {
   ANSWER_TIMEOUT_MS,
   askSupervisor,
@@ -13,10 +19,11 @@ import {
 const REALTIME_URL = 'wss://api.x.ai/v1/realtime'
 const CALLS_URL = 'https://api.x.ai/v1/realtime/calls'
 
-// Margin between the final response event and the hangup: xAI streams SIP
-// audio roughly in real time, so response.done lands near the end of
-// playback, but the tail of the audio still needs to drain to the phone.
-const AUDIO_DRAIN_MS = 2000
+// Margin between the final response event and the hangup. response.done marks
+// the end of generation, not of playback: the model finishes a goodbye well
+// before the phone has played it, so the margin has to cover that whole tail.
+// Live calls at 2000 still clipped the farewell.
+const AUDIO_DRAIN_MS = 5000
 
 // Once the model has tried to end the call, a quiet line means the goodbye
 // already happened and the second end_call is not coming: hang up instead of
@@ -183,15 +190,13 @@ const SESSION_TOOLS: SessionUpdateMessage['session']['tools'] = [
   {
     type: 'function',
     name: 'end_call',
-    description:
-      'Hang up the phone call. Before calling this, verify you have already spoken, on this call, every element the objective requires — including reciting any full text it contains. Check that against what you yourself already said, never by re-asking the person: anything spoken and acknowledged on this call is done. If anything is missing, do not call this yet: deliver it first. Prior calls or attempts never count as delivery.',
+    description: END_CALL_DESCRIPTION,
     parameters: {
       type: 'object',
       properties: {
         reason: {
           type: 'string',
-          description:
-            'Why the call is ending. "delivered" — the objective was carried out in full on this call. "declined" — the person asked you to stop, refused to talk to an AI, or turned the request down. "impossible" — the objective cannot be achieved on this call. Answer for what actually happened: "declined" and "impossible" hang up at once, so claiming either with the objective still deliverable abandons the call.'
+          description: END_CALL_REASON_DESCRIPTION
         }
       },
       required: ['reason']
@@ -200,14 +205,13 @@ const SESSION_TOOLS: SessionUpdateMessage['session']['tools'] = [
   {
     type: 'function',
     name: 'ask_supervisor',
-    description: `Ask your supervisor — the customer who commissioned this call — for a detail or decision the objective does not cover. Call this only when the detail has actually become necessary on the call, usually because the person asked for it — never preemptively at the start. Bundle every missing detail into one question. Invoke this in the same turn as your announcement: one utterance, in the call language, saying you will check and asking the person to hold on a moment — then call immediately, so the wait never starts unannounced. If you must speak again while waiting, a brief "still checking" is enough — never repeat the announcement. The reply can take up to ${ANSWER_TIMEOUT_MS / 1000} seconds and arrives silently: the person on the phone cannot hear your supervisor and your supervisor cannot hear the call, so never speak a question meant for your supervisor aloud — if the reply still leaves something missing, call this function again. Also call this before accepting or declining any change the person proposes to the request: the hold-on announcement replaces your answer until the reply arrives. Never invent the answer yourself.`,
+    description: askSupervisorDescription(ANSWER_TIMEOUT_MS / 1000),
     parameters: {
       type: 'object',
       properties: {
         question: {
           type: 'string',
-          description:
-            'The question for your supervisor, with enough context to be answered.'
+          description: ASK_SUPERVISOR_QUESTION_DESCRIPTION
         }
       },
       required: ['question']
@@ -223,41 +227,11 @@ const SESSION_TOOLS: SessionUpdateMessage['session']['tools'] = [
 export function buildSessionSetup(
   input: StartCallInput
 ): [SessionUpdateMessage, ResponseCreateMessage] {
-  const instructions = [
-    buildSystemPrompt(input),
-    `Open the call by saying exactly: "${buildFirstMessage(input.language)}" and, still in that same turn, state the purpose of the call with the details you already have — a missing detail never delays or blocks the opening, and you never consult your supervisor before opening. Then wait for the person's answer.`,
-    'If the line goes quiet and you are prompted to re-engage, briefly ' +
-      'check the person is still there and continue from where you left off.',
-    'Consult your supervisor only at the moment a missing detail or ' +
-      'decision actually becomes needed — usually because the person asked ' +
-      'for it — never preemptively at the start of the call. When that ' +
-      'moment comes, announce it in one short sentence that already ' +
-      'includes the hold-on request ("I will check with my customer — one ' +
-      'moment, please") and call the ask_supervisor function in that same ' +
-      'turn with every missing detail bundled into one question — never ' +
-      'split the announcement across turns, and if you must speak again ' +
-      'while waiting, a brief "still checking" is enough; do not repeat ' +
-      'the announcement. The same applies when they propose a change to the ' +
-      'request (another time, place or price): the announcement replaces ' +
-      'your answer — never voice agreement or refusal before the reply ' +
-      'arrives. Its reply arrives silently — the person on the phone ' +
-      'hears only what you speak — so use the reply to continue your ' +
-      'request with them, and route any follow-up question for your ' +
-      'supervisor through the function again. Never ask the person ' +
-      'you called for it and never make it up.',
-    'To hang up: first deliver everything the objective requires, in full ' +
-      '(if it asks you to recite, sing, or read something, speak the entire ' +
-      'text; if it asks for a conversation, let it wind down naturally), ' +
-      'then say a brief goodbye and call the end_call function. Never ' +
-      'call end_call before the objective is fully delivered or clearly ' +
-      'impossible.'
-  ].join('\n\n')
-
   return [
     {
       type: 'session.update',
       session: {
-        instructions,
+        instructions: buildAgentInstructions(input),
         voice: 'carina',
         turn_detection: { type: 'server_vad', idle_timeout_ms: IDLE_NUDGE_MS },
         audio: {

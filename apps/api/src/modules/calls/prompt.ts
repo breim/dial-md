@@ -92,3 +92,70 @@ export function buildSystemPrompt(input: StartCallInput) {
     .filter(Boolean)
     .join('\n\n')
 }
+
+function buildOpeningInstruction(language: string) {
+  return `Open the call by saying exactly: "${buildFirstMessage(language)}" and, still in that same turn, state the purpose of the call with the details you already have — a missing detail never delays or blocks the opening, and you never consult your supervisor before opening. Then wait for the person's answer.`
+}
+
+const IDLE_REENGAGE_INSTRUCTION =
+  'If the line goes quiet and you are prompted to re-engage, briefly ' +
+  'check the person is still there and continue from where you left off.'
+
+const SUPERVISOR_CONSULT_INSTRUCTION =
+  'Consult your supervisor only at the moment a missing detail or ' +
+  'decision actually becomes needed — usually because the person asked ' +
+  'for it — never preemptively at the start of the call. When that ' +
+  'moment comes, announce it in one short sentence that already ' +
+  'includes the hold-on request ("I will check with my customer — one ' +
+  'moment, please") and call the ask_supervisor function in that same ' +
+  'turn with every missing detail bundled into one question — never ' +
+  'split the announcement across turns, and if you must speak again ' +
+  'while waiting, a brief "still checking" is enough; do not repeat ' +
+  'the announcement. The same applies when they propose a change to the ' +
+  'request (another time, place or price): the announcement replaces ' +
+  'your answer — never voice agreement or refusal before the reply ' +
+  'arrives. Its reply arrives silently — the person on the phone ' +
+  'hears only what you speak — so use the reply to continue your ' +
+  'request with them, and route any follow-up question for your ' +
+  'supervisor through the function again. Never ask the person ' +
+  'you called for it and never make it up.'
+
+const HANGUP_INSTRUCTION =
+  'To hang up: first deliver everything the objective requires, in full ' +
+  '(if it asks you to recite, sing, or read something, speak the entire ' +
+  'text; if it asks for a conversation, let it wind down naturally), ' +
+  'then say a brief goodbye and call the end_call function. Never ' +
+  'call end_call before the objective is fully delivered or clearly ' +
+  'impossible.'
+
+// One instruction set for every provider so a call behaves the same
+// regardless of which one carries it: xAI receives this as the realtime
+// session instructions, ElevenLabs as the per-call prompt override.
+export function buildAgentInstructions(input: StartCallInput) {
+  return [
+    buildSystemPrompt(input),
+    buildOpeningInstruction(input.language),
+    IDLE_REENGAGE_INSTRUCTION,
+    SUPERVISOR_CONSULT_INSTRUCTION,
+    HANGUP_INSTRUCTION
+  ].join('\n\n')
+}
+
+// Canonical tool wording, also shared. xAI declares these on the realtime
+// session; ElevenLabs cannot receive tool definitions per call
+// (conversation_config_override has no tools field), so the dashboard
+// agent's end_call and ask-supervisor webhook tools must mirror this text.
+export const END_CALL_DESCRIPTION =
+  'Hang up the phone call. Before calling this, verify you have already spoken, on this call, every element the objective requires — including reciting any full text it contains. Check that against what you yourself already said, never by re-asking the person: anything spoken and acknowledged on this call is done. If anything is missing, do not call this yet: deliver it first. Prior calls or attempts never count as delivery.'
+
+export const END_CALL_REASON_DESCRIPTION =
+  'Why the call is ending. "delivered" — the objective was carried out in full on this call. "declined" — the person asked you to stop, refused to talk to an AI, or turned the request down. "impossible" — the objective cannot be achieved on this call. Answer for what actually happened: "declined" and "impossible" hang up at once, so claiming either with the objective still deliverable abandons the call.'
+
+export const ASK_SUPERVISOR_QUESTION_DESCRIPTION =
+  'The question for your supervisor, with enough context to be answered.'
+
+// The reply timeout arrives as a parameter because supervisor.ts, which owns
+// it, already imports fence from this module.
+export function askSupervisorDescription(replyTimeoutSecs: number) {
+  return `Ask your supervisor — the customer who commissioned this call — for a detail or decision the objective does not cover. Call this only when the detail has actually become necessary on the call, usually because the person asked for it — never preemptively at the start. Bundle every missing detail into one question. Invoke this in the same turn as your announcement: one utterance, in the call language, saying you will check and asking the person to hold on a moment — then call immediately, so the wait never starts unannounced. If you must speak again while waiting, a brief "still checking" is enough — never repeat the announcement. The reply can take up to ${replyTimeoutSecs} seconds and arrives silently: the person on the phone cannot hear your supervisor and your supervisor cannot hear the call, so never speak a question meant for your supervisor aloud — if the reply still leaves something missing, call this function again. Also call this before accepting or declining any change the person proposes to the request: the hold-on announcement replaces your answer until the reply arrives. Never invent the answer yourself.`
+}

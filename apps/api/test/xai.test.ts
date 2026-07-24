@@ -3,7 +3,10 @@ import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 
 import type { StartCallInput } from '@/modules/calls/provider'
-import { buildFirstMessage } from '@/modules/calls/prompt'
+import {
+  buildAgentInstructions,
+  buildFirstMessage
+} from '@/modules/calls/prompt'
 import {
   extractDialmdCallId,
   verifyXaiSignature
@@ -260,6 +263,14 @@ describe('buildSessionSetup', () => {
     )
     expect(session.session.instructions).toContain(
       'do not repeat the announcement'
+    )
+  })
+
+  it('runs exactly the shared instruction set every provider gets', () => {
+    const [session] = buildSessionSetup(sessionInput)
+
+    expect(session.session.instructions).toBe(
+      buildAgentInstructions(sessionInput)
     )
   })
 
