@@ -1,4 +1,7 @@
-import { buildFirstMessage, buildSystemPrompt } from '@/modules/calls/prompt'
+import {
+  buildAgentInstructions,
+  buildFirstMessage
+} from '@/modules/calls/prompt'
 import type {
   ProviderCallStatus,
   ProviderCapabilities,
@@ -70,7 +73,12 @@ export class ElevenLabsProvider implements VoiceCallProvider {
           conversation_config_override: {
             agent: {
               first_message: buildFirstMessage(input.language),
-              prompt: { prompt: buildSystemPrompt(input) },
+              // The same instruction set xAI runs, so switching providers
+              // never changes call behavior. Tool definitions cannot ride
+              // along (no tools field in the override): the dashboard
+              // agent's end_call and ask-supervisor webhook tools must
+              // mirror the canonical descriptions exported by prompt.ts.
+              prompt: { prompt: buildAgentInstructions(input) },
               language: input.language.split('-')[0].toLowerCase()
             }
           },
